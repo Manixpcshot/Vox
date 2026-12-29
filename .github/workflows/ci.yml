@@ -1,0 +1,10 @@
+name: ci
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "hello from vox ci"
