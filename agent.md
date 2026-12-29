@@ -34,7 +34,7 @@ Repository: <https://github.com/Manixpcshot/Vox>
 
 ```
 %APPDATA%\io.github.manixpcshot.vox\
-  settings.json            uiLang, pack, lang, beam, threads, keepAudio, autoUpdate
+  settings.json            uiLang, theme, pack, lang, beam, threads, keepAudio, autoUpdate
   models\<pack>.tzf        uncompressed recognizer, e.g. en-fa.tzf
   models\silero_vad.onnx   required VAD
   models\tinypar.tpar      optional paragraphing
@@ -48,12 +48,16 @@ Repository: <https://github.com/Manixpcshot/Vox>
 
 ```
 src/                      frontend (React + TS)
-  App.tsx                 shell: tabs, settings, update banner
-  components/Dictate.tsx  mic button, level meter, transcript
+  App.tsx                 shell: glass header, tabs, settings, update banner, toasts
+  components/Dictate.tsx  voice orb, level-reactive rings + waveform, transcript
   components/Models.tsx   pack catalogue, downloads with progress, core components
-  components/SettingsView.tsx
+  components/SettingsView.tsx  language, theme picker, tuning, about
+  components/Icons.tsx    the whole inline SVG icon set (no icon fonts, no network)
+  components/Background.tsx    drifting aurora blobs + grain layer
+  theme.ts                the 5 themes (aurora, ember, mint, onyx, porcelain)
   bridge.ts               typed wrappers over every Tauri command
   i18n.ts                 en + fa dictionaries, pack labels, language names
+  styles.css              design system: theme variables, glass, motion keyframes
 src-tauri/
   src/lib.rs              state, every #[tauri::command], app setup
   src/audio.rs            cpal capture thread, sinc resampler to 16 kHz, WAV writer
@@ -224,7 +228,14 @@ for users, so do it deliberately.
 - Rust: `cargo fmt`-clean, no `unwrap()` on anything that can fail at runtime (log and return an
   `err/…` code instead), keep every command small and typed.
 - TypeScript: `strict`, no `any`, all IPC types in `src/bridge.ts`.
-- UI: dark, glassy panels, violet→cyan accent, one primary action per card. Logical CSS properties
-  only, so Persian RTL works without duplicated rules.
+- UI: glassmorphism over an animated aurora background — `backdrop-filter` panels, 1px hairline
+  highlights, gradient accents, one primary action per card. Everything animated uses the shared
+  `--ease` curve, and `prefers-reduced-motion` disables it. Logical CSS properties only
+  (`inset-inline`, `margin-inline`), so Persian RTL needs no duplicated rules.
+- **Themes are variable swaps, not separate stylesheets**: add or change a palette in `theme.ts`
+  (id + swatch) and a `[data-theme="<id>"]` block in `styles.css`; the Rust side only stores the id
+  (`settings.rs` validates it and falls back to `aurora`). Never hardcode a colour in a component —
+  use `var(--accent)`, `var(--glass)`, `var(--line)`, `var(--text)`, `var(--on-accent)`.
+- Icons come from `components/Icons.tsx` (`<Icon name="…" />`); do not add icon fonts or emoji.
 - Comments explain *why*, not *what*. The tinyasr quirks (16 kHz mono, one language per
   transcription, `.tzf` must be gunzipped first) are the ones worth documenting.

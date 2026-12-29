@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type Settings = {
   uiLang: string;
+  theme: string;
   pack: string;
   lang: string;
   beam: number;
