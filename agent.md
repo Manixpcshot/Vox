@@ -54,6 +54,7 @@ src/                      frontend (React + TS)
   components/SettingsView.tsx  language, theme picker, tuning, about
   components/Icons.tsx    the whole inline SVG icon set (no icon fonts, no network)
   components/Background.tsx    drifting aurora blobs + grain layer
+  main.tsx                mounts React and the three bundled variable fonts
   theme.ts                the 5 themes (aurora, ember, mint, onyx, porcelain)
   bridge.ts               typed wrappers over every Tauri command
   i18n.ts                 en + fa dictionaries, pack labels, language names
@@ -237,5 +238,14 @@ for users, so do it deliberately.
   (`settings.rs` validates it and falls back to `aurora`). Never hardcode a colour in a component —
   use `var(--accent)`, `var(--glass)`, `var(--line)`, `var(--text)`, `var(--on-accent)`.
 - Icons come from `components/Icons.tsx` (`<Icon name="…" />`); do not add icon fonts or emoji.
+  The app mark is `name="vox"` — five bars whose ends trace a V, the same shape as the app icon.
+- **Typography** is bundled, not assumed: Inter Variable (UI), Manrope Variable (display: titles,
+  brand, timer), Vazirmatn Variable (Persian, swapped in by `html[lang="fa"]`), all imported from
+  `@fontsource-variable/*` in `main.tsx`. Use `var(--font-ui)` / `var(--font-display)`; never a bare
+  `font-family`. Numbers that can change (timer, sizes, word counts) get `font-variant-numeric: tabular-nums`.
+- **App icon pipeline**: `src-tauri/icons/source.png` must be a 1024² RGBA image whose corners are
+  fully transparent (no white plate behind a rounded tile — that white ring shows up in the taskbar).
+  After changing it run `npx tauri icon src-tauri/icons/source.png`, delete the generated
+  `icons/android` + `icons/ios` folders (Windows-only project), then release.
 - Comments explain *why*, not *what*. The tinyasr quirks (16 kHz mono, one language per
   transcription, `.tzf` must be gunzipped first) are the ones worth documenting.
