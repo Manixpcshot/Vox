@@ -7,6 +7,8 @@ export type Settings = {
   lang: string;
   beam: number;
   threads: number;
+  micDevice: string;
+  micGain: number;
   keepAudio: boolean;
   autoUpdate: boolean;
 };
@@ -52,6 +54,8 @@ export type DownloadEvent = {
 
 export type PartialEvent = { text: string };
 
+export type Inputs = { devices: string[]; default: string | null };
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   getSettings: () => invoke<Settings>("get_settings"),
@@ -64,6 +68,10 @@ export const api = {
   stopRecording: () => invoke<Transcript>("stop_recording"),
   cancelRecording: () => invoke<void>("cancel_recording"),
   level: () => invoke<number>("recording_level"),
+  listInputs: () => invoke<Inputs>("list_inputs"),
+  startMonitor: (device: string, gain: number) => invoke<void>("start_monitor", { device, gain }),
+  stopMonitor: () => invoke<void>("stop_monitor"),
+  monitorLevel: () => invoke<number>("monitor_level"),
   isRecording: () => invoke<boolean>("is_recording"),
   openPath: (path: string) => invoke<void>("open_path", { path }),
   saveText: (text: string) => invoke<string>("save_text", { text }),

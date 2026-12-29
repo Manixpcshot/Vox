@@ -1490,6 +1490,143 @@ select {
   }
 }
 
+/* ---------------- microphone + updates ---------------- */
+.select {
+  appearance: none;
+  min-width: 180px;
+  max-width: 270px;
+  padding: 9px 34px 9px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background-color: var(--glass-2);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%239aa4bb' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+
+.select:hover {
+  border-color: var(--line-2);
+}
+
+.select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-ring);
+}
+
+[dir="rtl"] .select {
+  padding: 9px 13px 9px 34px;
+  background-position: left 12px center;
+}
+
+.select option {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+.meter {
+  position: relative;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.meter > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--ok), var(--accent-2) 42%, var(--accent) 72%, var(--danger));
+  transition: width 0.09s linear;
+}
+
+.notes {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--muted);
+  white-space: pre-wrap;
+  max-height: 190px;
+  overflow: auto;
+  font-family: "Cascadia Mono", ui-monospace, monospace;
+}
+
+.notes.err {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+}
+
+.upd-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.upd-state > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex: 0 0 auto;
+}
+
+.upd-state.ok {
+  color: var(--text);
+}
+
+.upd-state.ok > i {
+  background: var(--ok);
+  box-shadow: 0 0 10px -1px var(--ok);
+}
+
+.upd-state.new {
+  color: var(--text);
+}
+
+.upd-state.new > i {
+  background: var(--accent-2);
+  animation: ping 2.4s ease-out infinite;
+}
+
+.upd-state.busy > i {
+  background: var(--warn);
+  animation: blink 1.1s steps(2, start) infinite;
+}
+
+.upd-state.err {
+  color: var(--danger);
+}
+
+.upd-state.err > i {
+  background: var(--danger);
+}
+
+.upd-actions {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.row-icon {
+  display: inline-flex;
+  margin-inline-start: 8px;
+  color: var(--faint);
+  vertical-align: -2px;
+}
+
 /* ---------------- misc ---------------- */
 .nowrap {
   white-space: nowrap;
