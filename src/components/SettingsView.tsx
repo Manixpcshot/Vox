@@ -94,6 +94,15 @@ export default function SettingsView({
     [save, testing, settings.micDevice, settings.micGain],
   );
 
+  const refreshIcons = async () => {
+    try {
+      await api.refreshIcons();
+      notify(t("settings.iconsDone"));
+    } catch (e) {
+      notify(errorText(lang, e), true);
+    }
+  };
+
   const check = async () => {
     setChecking(true);
     try {
@@ -398,6 +407,16 @@ export default function SettingsView({
           >
             <Icon name="folder" size={14} />
             {t("settings.folder")}
+          </button>
+        </div>
+        <div className="row">
+          <div className="row-label">
+            <b>{t("settings.icons")}</b>
+            <small>{t("settings.iconsHint")}</small>
+          </div>
+          <button className="btn" onClick={refreshIcons}>
+            <Icon name="refresh" size={14} />
+            {t("settings.iconsRefresh")}
           </button>
         </div>
         <div className="row">

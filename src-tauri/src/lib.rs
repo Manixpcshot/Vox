@@ -3,6 +3,7 @@ mod catalog;
 mod download;
 mod engine;
 mod settings;
+mod shell;
 mod worker;
 
 use std::path::PathBuf;
@@ -332,6 +333,12 @@ fn save_text(state: State<'_, AppState>, text: String) -> Result<String, String>
 }
 
 #[tauri::command]
+fn refresh_icons() -> Result<(), String> {
+    shell::refresh_icon_cache();
+    Ok(())
+}
+
+#[tauri::command]
 fn open_path(app: AppHandle, path: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
@@ -350,6 +357,16 @@ pub fn run() {
             std::fs::create_dir_all(&models_dir)?;
             std::fs::create_dir_all(data_dir.join("recordings"))?;
             std::fs::create_dir_all(data_dir.join("exports"))?;
+
+            // Windows keeps showing the previous icon until the shell cache is dropped:
+            // do it once on the first launch of every new version.
+            let marker = data_dir.join("icon-cache-version");
+            let current = app.package_info().version.to_string();
+            let seen = std::fs::read_to_string(&marker).unwrap_or_default();
+            if seen.trim() != current {
+                shell::refresh_icon_cache();
+                let _ = std::fs::write(&marker, &current);
+            }
 
             let mut loaded = settings::load(&data_dir);
             if catalog::find(&loaded.pack).is_none() {
@@ -389,6 +406,7 @@ pub fn run() {
             recording_elapsed,
             is_recording,
             save_text,
+            refresh_icons,
             open_path
         ])
         .run(tauri::generate_context!())
