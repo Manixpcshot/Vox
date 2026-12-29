@@ -1,10 +1,43 @@
 name: ci
+
 on:
   push:
-    branches: ['**']
+    branches: ["**"]
+  pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  smoke:
+  frontend:
+    name: frontend (typecheck + build)
     runs-on: ubuntu-latest
     steps:
-      - run: echo "hello from vox ci"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+  windows-check:
+    name: rust (windows + tinyasr)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run build
+      - name: cargo check
+        working-directory: src-tauri
+        run: cargo check --all-targets
