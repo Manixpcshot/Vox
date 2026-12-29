@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Vox",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "io.github.manixpcshot.vox",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -29,7 +29,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "createUpdaterArtifacts": true,
     "category": "Productivity",
     "shortDescription": "Offline speech to text with TinyASR",
@@ -44,7 +46,9 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English"],
+        "languages": [
+          "English"
+        ],
         "displayLanguageSelector": false
       }
     }
@@ -52,7 +56,9 @@
   "plugins": {
     "updater": {
       "active": true,
-      "endpoints": ["https://github.com/Manixpcshot/Vox/releases/latest/download/latest.json"],
+      "endpoints": [
+        "https://github.com/Manixpcshot/Vox/releases/latest/download/latest.json"
+      ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAwQjI4QkY3OUFEQjlGMDMKUldRRG45dWE5NHV5QUpXZCt6RUhFdURTelN0Wmc2T1c2czlrWEwwN05STE1iQTZVT2ZJUVRraGgK",
       "windows": {
         "installMode": "passive"

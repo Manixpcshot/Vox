@@ -32,22 +32,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -n "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}" ]; then
+          # Repo secret wins; otherwise use the committed key (see agent.md §6).
+          secret_key="${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"
+          secret_pw="${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}"
+          if [ -n "$secret_key" ]; then
+            signing_key="$secret_key"
+          else
+            signing_key="$(cat .github/updater/vox.key)"
+          fi
+          if [ -z "$signing_key" ]; then
+            echo "::error::No updater signing key available"
+            exit 1
+          fi
+          # The key is a single base64 line: always terminate it, GITHUB_ENV needs whole lines.
+          {
+            echo "TAURI_SIGNING_PRIVATE_KEY<<VOX_KEY_EOF"
+            printf '%s\n' "$signing_key"
+            echo "VOX_KEY_EOF"
+          } >> "$GITHUB_ENV"
+          if [ -n "$secret_pw" ]; then
             {
-              echo "TAURI_SIGNING_PRIVATE_KEY<<VOX_KEY_EOF"
-              printf '%s\n' "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"
-              echo "VOX_KEY_EOF"
               echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD<<VOX_PW_EOF"
-              printf '%s\n' "${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}"
+              printf '%s\n' "$secret_pw"
               echo "VOX_PW_EOF"
             } >> "$GITHUB_ENV"
-          else
-            {
-              echo "TAURI_SIGNING_PRIVATE_KEY<<VOX_KEY_EOF"
-              cat .github/updater/vox.key
-              echo "VOX_KEY_EOF"
-            } >> "$GITHUB_ENV"
           fi
+          echo "signing key ready (${#signing_key} chars)"
 
       - name: Build and publish
         uses: tauri-apps/tauri-action@v0
