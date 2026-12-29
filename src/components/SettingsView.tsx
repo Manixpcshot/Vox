@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { api, type AppInfo, type Settings } from "../bridge";
 import { translate, type TKey, type UiLang } from "../i18n";
+import { THEMES } from "../theme";
+import { Icon } from "./Icons";
 
 type Props = {
   lang: UiLang;
@@ -28,17 +30,17 @@ export default function SettingsView({ lang, settings, info, save, onCheckUpdate
   };
 
   return (
-    <div className="wrap">
-      <h1 className="page-title">{t("settings.title")}</h1>
+    <div className="page">
+      <h1 className="title">{t("settings.title")}</h1>
 
-      <div className="card">
-        <div className="setting">
-          <div className="setting-label">
+      <div className="glass" style={{ padding: "6px 20px 14px" }}>
+        <div className="row">
+          <div className="row-label">
             <b>{t("settings.interface")}</b>
             <small>English · فارسی</small>
           </div>
           <div className="seg">
-            <button className={settings.uiLang === "en" ? "active" : ""} onClick={() => save({ uiLang: "en" })}>
+            <button className={settings.uiLang !== "fa" ? "active" : ""} onClick={() => save({ uiLang: "en" })}>
               English
             </button>
             <button className={settings.uiLang === "fa" ? "active" : ""} onClick={() => save({ uiLang: "fa" })}>
@@ -47,8 +49,40 @@ export default function SettingsView({ lang, settings, info, save, onCheckUpdate
           </div>
         </div>
 
-        <div className="setting">
-          <div className="setting-label">
+        <div className="row" style={{ alignItems: "flex-start", flexDirection: "column", gap: 6 }}>
+          <div className="row-label">
+            <b>{t("settings.theme")}</b>
+            <small>{t("settings.themeHint")}</small>
+          </div>
+          <div className="theme-grid" style={{ width: "100%" }}>
+            {THEMES.map((theme) => (
+              <button
+                key={theme.id}
+                className={`theme-chip ${settings.theme === theme.id ? "active" : ""}`}
+                onClick={() => save({ theme: theme.id })}
+              >
+                <div style={{ display: "flex", width: "100%", alignItems: "center" }}>
+                  <span className="theme-dots">
+                    {theme.swatch.map((color) => (
+                      <i key={color} style={{ background: color }} />
+                    ))}
+                  </span>
+                  {settings.theme === theme.id && (
+                    <span className="check">
+                      <Icon name="check" size={15} />
+                    </span>
+                  )}
+                </div>
+                <b>{theme.name}</b>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="glass" style={{ padding: "6px 20px 14px" }}>
+        <div className="row">
+          <div className="row-label">
             <b>{t("settings.beam")}</b>
             <small>{t("settings.beamHint")}</small>
           </div>
@@ -64,8 +98,8 @@ export default function SettingsView({ lang, settings, info, save, onCheckUpdate
           <span className="range-val">{settings.beam}</span>
         </div>
 
-        <div className="setting">
-          <div className="setting-label">
+        <div className="row">
+          <div className="row-label">
             <b>{t("settings.threads")}</b>
             <small>{t("settings.threadsHint")}</small>
           </div>
@@ -81,8 +115,8 @@ export default function SettingsView({ lang, settings, info, save, onCheckUpdate
           <span className="range-val">{settings.threads}</span>
         </div>
 
-        <div className="setting">
-          <div className="setting-label">
+        <div className="row">
+          <div className="row-label">
             <b>{t("settings.keepAudio")}</b>
             <small>{t("settings.keepAudioHint")}</small>
           </div>
@@ -93,8 +127,8 @@ export default function SettingsView({ lang, settings, info, save, onCheckUpdate
           />
         </div>
 
-        <div className="setting">
-          <div className="setting-label">
+        <div className="row">
+          <div className="row-label">
             <b>{t("settings.autoUpdate")}</b>
             <small>{t("settings.autoUpdateHint")}</small>
           </div>
@@ -106,35 +140,44 @@ export default function SettingsView({ lang, settings, info, save, onCheckUpdate
         </div>
       </div>
 
-      <div className="card">
-        <div className="setting">
-          <div className="setting-label">
+      <div className="glass" style={{ padding: "6px 20px 14px" }}>
+        <div className="row">
+          <div className="row-label">
             <b>{t("settings.version")}</b>
             <small className="mono">{info?.version ?? "—"}</small>
           </div>
           <button className="btn" onClick={check} disabled={checking}>
+            <Icon name="refresh" size={14} />
             {checking ? t("settings.checking") : t("settings.checkNow")}
           </button>
         </div>
-        <div className="setting">
-          <div className="setting-label">
+        <div className="row">
+          <div className="row-label">
             <b>{t("settings.folder")}</b>
             <small className="mono">{info?.recordingsDir ?? "—"}</small>
           </div>
-          <button className="btn" onClick={() => info && api.openPath(info.recordingsDir).catch(() => notify(t("error.generic"), true))}>
+          <button
+            className="btn"
+            onClick={() =>
+              info && api.openPath(info.recordingsDir).catch(() => notify(t("error.generic"), true))
+            }
+          >
+            <Icon name="folder" size={14} />
             {t("settings.folder")}
           </button>
         </div>
-        <div className="setting">
-          <div className="setting-label">
+        <div className="row">
+          <div className="row-label">
             <b>{t("settings.source")}</b>
             <small>Vox · TinyASR (Telegram) · GPL-3.0</small>
           </div>
-          <div className="about-grid">
+          <div style={{ display: "flex", gap: 8 }}>
             <button className="btn" onClick={() => api.openPath(REPO)}>
+              <Icon name="github" size={14} />
               GitHub
             </button>
             <button className="btn" onClick={() => api.openPath(TINYASR)}>
+              <Icon name="sparkles" size={14} />
               TinyASR
             </button>
           </div>

@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub struct Settings {
     /// Interface language: "en" or "fa".
     pub ui_lang: String,
+    /// Visual theme: aurora | ember | mint | onyx | porcelain.
+    pub theme: String,
     /// Active model pack id, e.g. "en-fa".
     pub pack: String,
     /// Language code used for transcription, one of the pack's languages.
@@ -29,6 +31,7 @@ impl Default for Settings {
             .clamp(2, 8);
         Settings {
             ui_lang: "en".to_string(),
+            theme: "aurora".to_string(),
             pack: "en-fa".to_string(),
             lang: "en".to_string(),
             beam: 4,
@@ -53,6 +56,9 @@ pub fn load(data_dir: &Path) -> Settings {
     }
     if settings.ui_lang != "fa" {
         settings.ui_lang = "en".to_string();
+    }
+    if !matches!(settings.theme.as_str(), "aurora" | "ember" | "mint" | "onyx" | "porcelain") {
+        settings.theme = "aurora".to_string();
     }
     settings
 }

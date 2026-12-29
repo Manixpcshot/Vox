@@ -51,6 +51,8 @@ const en = {
 
   "settings.title": "Settings",
   "settings.interface": "Interface language",
+  "settings.theme": "Theme",
+  "settings.themeHint": "Glass, glow and motion follow the theme instantly.",
   "settings.beam": "Accuracy (beam width)",
   "settings.beamHint": "Higher is more accurate but slower.",
   "settings.threads": "CPU threads",
@@ -133,6 +135,8 @@ const fa: Record<keyof typeof en, string> = {
 
   "settings.title": "تنظیمات",
   "settings.interface": "زبان رابط کاربری",
+  "settings.theme": "تم ظاهری",
+  "settings.themeHint": "شیشه، درخشش و انیمیشن‌ها فوراً با تم هماهنگ می‌شوند.",
   "settings.beam": "دقت (عرض جست‌وجو)",
   "settings.beamHint": "عدد بالاتر دقیق‌تر ولی کندتر است.",
   "settings.threads": "تعداد رشته‌های پردازنده",

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api, type Catalog, type PartialEvent, type Settings } from "../bridge";
 import { LANG_NAMES, translate, type TKey, type UiLang } from "../i18n";
 import { errorText } from "../errors";
+import { Icon } from "./Icons";
 
 type Props = {
   lang: UiLang;
@@ -15,13 +16,14 @@ type Props = {
 
 type Phase = "idle" | "recording" | "processing";
 
-const BARS = 14;
+const BARS = 17;
 
 export default function Dictate({ lang, settings, catalog, save, onGoModels, notify }: Props) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [text, setText] = useState("");
   const [elapsed, setElapsed] = useState(0);
   const [level, setLevel] = useState(0);
+  const [tick, setTick] = useState(0);
   const [meta, setMeta] = useState<{ duration: number; ms: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const startedAt = useRef(0);
@@ -52,6 +54,7 @@ export default function Dictate({ lang, settings, catalog, save, onGoModels, not
     if (phase !== "recording") return;
     const id = window.setInterval(() => {
       setElapsed((Date.now() - startedAt.current) / 1000);
+      setTick((value) => value + 1);
       api
         .level()
         .then((v) => setLevel(Number.isFinite(v) ? v : 0))
@@ -80,6 +83,7 @@ export default function Dictate({ lang, settings, catalog, save, onGoModels, not
       const result = await api.stopRecording();
       setText(result.text);
       setMeta({ duration: result.duration, ms: result.ms });
+      if (!result.text.trim()) notify(t("dictate.empty"));
     } catch (e) {
       notify(errorText(lang, e), true);
     } finally {
@@ -105,7 +109,7 @@ export default function Dictate({ lang, settings, catalog, save, onGoModels, not
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
-      notify(t("error.generic"), true);
+      notify(translate(lang, "error.generic"), true);
     }
   }, [text, notify, lang]);
 
@@ -119,122 +123,154 @@ export default function Dictate({ lang, settings, catalog, save, onGoModels, not
     }
   }, [text, notify, lang]);
 
-  const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const langs = activePack?.langs ?? [];
+  const amp = Math.min(1, level * 2.6);
+  const recording = phase === "recording";
 
   return (
-    <div className="wrap">
+    <div className="page">
       <div>
-        <h1 className="page-title">{t("dictate.title")}</h1>
-        <p className="page-sub">{t("dictate.subtitle")}</p>
+        <h1 className="title">{t("dictate.title")}</h1>
+        <p className="sub">{t("dictate.subtitle")}</p>
       </div>
 
       {blocked && (
-        <div className="card" style={{ borderColor: "rgba(255,178,122,.5)" }}>
+        <div className="glass" style={{ padding: 16, borderColor: "color-mix(in srgb, var(--warn) 45%, transparent)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span className="badge missing">{t("models.absent")}</span>
+            <span className="badge warn">
+              <Icon name="alert" size={12} />
+              {t("models.absent")}
+            </span>
             <span style={{ fontSize: 13 }}>{t("dictate.missing")}</span>
-            <button className="btn primary" style={{ marginInlineStart: "auto" }} onClick={onGoModels}>
+            <span className="spacer" />
+            <button className="btn primary" onClick={onGoModels}>
+              <Icon name="layers" size={15} />
               {t("dictate.getPack")}
             </button>
           </div>
         </div>
       )}
 
-      <div className="dictate-grid">
-        <div className="card recorder">
-          <div className="lang-row">
+      <div className="dictate">
+        <div className="glass recorder">
+          <div style={{ display: "flex", alignItems: "center", gap: 7, color: "var(--muted)", fontSize: 11 }}>
+            <Icon name="globe" size={13} />
+            {t("dictate.language")}
+          </div>
+
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
             {langs.map((code) => (
               <button
                 key={code}
-                className={`lang-chip ${settings.lang === code ? "active" : ""}`}
+                className={`chip ${settings.lang === code ? "active" : ""}`}
                 onClick={() => save({ lang: code })}
                 disabled={phase !== "idle"}
               >
                 {LANG_NAMES[code] ?? code}
               </button>
             ))}
+            {langs.length === 0 && <span className="badge plain">—</span>}
           </div>
 
-          <div className="mic-wrap">
-            <div
-              className="mic-ring outer"
-              style={{ transform: `scale(${1 + level * 0.28})`, opacity: 0.35 + level * 0.5 }}
-            />
-            <div className="mic-ring" style={{ transform: `scale(${1 + level * 0.14})`, opacity: 0.5 }} />
+          <div className={`orb ${recording ? "recording" : ""}`}>
+            <div className="orb-halo" style={{ transform: `scale(${1 + amp * 0.32})`, opacity: 0.2 + amp * 0.5 }} />
+            <div className="orb-dash" />
+            <div className="orb-ring" style={{ transform: `scale(${1 + amp * 0.12})` }} />
+            <div className="orb-ping" />
+            <div className="orb-ping two" />
             <button
-              className={`mic ${phase === "recording" ? "recording" : ""}`}
-              onClick={() => (phase === "recording" ? undefined : start())}
-              disabled={phase === "processing" || !ready}
+              className={`orb-core ${recording ? "recording" : ""}`}
+              onClick={() => (recording ? undefined : start())}
+              disabled={phase === "processing" || blocked}
               aria-label={t("dictate.record")}
               onContextMenu={(e) => {
                 e.preventDefault();
-                if (phase === "recording") cancel();
+                if (recording) cancel();
               }}
             >
               {phase === "processing" ? (
-                <span className="spinner" />
+                <span className="spinner" style={{ width: 26, height: 26, borderWidth: 3 }} />
               ) : (
-                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
-                  <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" />
-                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-                </svg>
+                <Icon name={recording ? "stop" : "mic"} size={recording ? 30 : 44} stroke={1.7} />
               )}
             </button>
           </div>
 
-          <div className="timer">{mmss(elapsed)}</div>
+          <div className="timer">
+            {recording && <span className="rec-dot" />}
+            {mmss(elapsed)}
+          </div>
 
-          <div className="level" aria-hidden>
+          <div className={`wave ${recording ? "" : "idle"}`} aria-hidden>
             {Array.from({ length: BARS }).map((_, i) => {
               const mid = 1 - Math.abs(i - (BARS - 1) / 2) / (BARS / 2);
-              const h = phase === "recording" ? 4 + level * (10 + mid * 26) : 4;
-              return <span key={i} style={{ height: h }} />;
+              const wobble = 0.45 + 0.55 * Math.abs(Math.sin(tick * 0.42 + i * 0.85));
+              const height = recording ? Math.max(4, amp * (10 + mid * 30) * wobble) : 4 + mid * 3;
+              return <span key={i} style={{ height }} />;
             })}
           </div>
 
-          <div className="status-line">
-            {phase === "recording" ? t("dictate.recording") : phase === "processing" ? t("dictate.processing") : t("dictate.empty")}
+          <div className="status">
+            {recording ? (
+              <>
+                <span className="rec-dot" style={{ width: 6, height: 6 }} />
+                {t("dictate.recording")}
+              </>
+            ) : phase === "processing" ? (
+              <>
+                <span className="spinner" />
+                {t("dictate.processing")}
+              </>
+            ) : (
+              t("dictate.empty")
+            )}
           </div>
 
-          <div style={{ display: "flex", gap: 8, width: "100%" }}>
-            {phase === "recording" ? (
+          <div className="recorder-actions">
+            {recording ? (
               <>
-                <button className="btn primary" style={{ flex: 1 }} onClick={stop}>
+                <button className="btn primary" onClick={stop}>
+                  <Icon name="stop" size={14} />
                   {t("dictate.stop")}
                 </button>
-                <button className="ghost" onClick={cancel}>
+                <button className="btn ghost" onClick={cancel}>
+                  <Icon name="close" size={14} />
                   {t("dictate.cancel")}
                 </button>
               </>
             ) : (
-              <button className="btn primary" style={{ flex: 1 }} onClick={start} disabled={phase === "processing" || !ready}>
+              <button className="btn primary" onClick={start} disabled={phase === "processing" || blocked}>
+                <Icon name="mic" size={15} />
                 {t("dictate.record")}
               </button>
             )}
           </div>
         </div>
 
-        <div className="card transcript-card">
+        <div className="glass transcript">
           <div className="transcript-head">
-            <h3>{t("dictate.transcript")}</h3>
+            <span className="label">
+              <Icon name="file" size={13} />
+              {t("dictate.transcript")}
+            </span>
             <div className="transcript-meta">
               {phase === "processing" && (
                 <>
                   <span className="spinner" />
-                  <span>{t("dictate.processing")}</span>
+                  <span className="pill">{t("dictate.processing")}</span>
                 </>
               )}
               {meta && (
                 <>
-                  <span>
-                    {t("dictate.duration")} {meta.duration.toFixed(1)}s
-                  </span>
-                  <span>
+                  <span className="pill">{meta.duration.toFixed(1)}s</span>
+                  <span className="pill">
                     {words} {t("dictate.words")}
                   </span>
-                  {meta.ms > 0 && <span>{Math.round(meta.duration / (meta.ms / 1000))}×</span>}
+                  {meta.ms > 0 && meta.duration > 0.5 && (
+                    <span className="pill">×{Math.max(1, Math.round(meta.duration / (meta.ms / 1000)))}</span>
+                  )}
                 </>
               )}
             </div>
@@ -246,20 +282,24 @@ export default function Dictate({ lang, settings, catalog, save, onGoModels, not
           </div>
 
           <div className="transcript-actions">
-            <button className="ghost" onClick={copy} disabled={!text}>
+            <button className="btn" onClick={copy} disabled={!text}>
+              <Icon name={copied ? "check" : "copy"} size={14} />
               {copied ? t("dictate.copied") : t("dictate.copy")}
             </button>
-            <button className="ghost" onClick={saveTxt} disabled={!text}>
+            <button className="btn" onClick={saveTxt} disabled={!text}>
+              <Icon name="file" size={14} />
               {t("dictate.export")}
             </button>
+            <span className="spacer" />
             <button
-              className="ghost danger"
+              className="btn ghost danger"
               onClick={() => {
                 setText("");
                 setMeta(null);
               }}
               disabled={!text || phase !== "idle"}
             >
+              <Icon name="trash" size={14} />
               {t("dictate.clear")}
             </button>
           </div>
