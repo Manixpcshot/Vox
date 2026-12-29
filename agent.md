@@ -267,5 +267,11 @@ for users, so do it deliberately.
   fully transparent (no white plate behind a rounded tile — that white ring shows up in the taskbar).
   After changing it run `npx tauri icon src-tauri/icons/source.png`, delete the generated
   `icons/android` + `icons/ios` folders (Windows-only project), then release.
+- **Windows caches shortcut icons.** A new `icon.ico` is not enough: desktop/taskbar tiles keep the
+  old bitmap until the shell cache is dropped. `src-tauri/src/shell.rs` calls
+  `SHChangeNotify(SHCNE_ASSOCCHANGED)` + `SHCNE_UPDATEITEM` on the exe, automatically on the first
+  launch of every new version (marker: `<data dir>\icon-cache-version`), after every updater
+  install, and from the manual "Refresh icon" button in Settings → About. Keep all three paths —
+  they cover update-in-place, manual reinstall and pinned shortcuts.
 - Comments explain *why*, not *what*. The tinyasr quirks (16 kHz mono, one language per
   transcription, `.tzf` must be gunzipped first) are the ones worth documenting.

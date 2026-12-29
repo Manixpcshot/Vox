@@ -74,5 +74,6 @@ export const api = {
   monitorLevel: () => invoke<number>("monitor_level"),
   isRecording: () => invoke<boolean>("is_recording"),
   openPath: (path: string) => invoke<void>("open_path", { path }),
+  refreshIcons: () => invoke<void>("refresh_icons"),
   saveText: (text: string) => invoke<string>("save_text", { text }),
 };

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { check as checkUpdate, type DownloadEvent as PluginDownloadEvent, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 
@@ -86,6 +87,8 @@ export function useUpdater() {
           setInfo((s) => ({ ...s, status: "installing", pct: 1 }));
         }
       });
+      // The new exe is on disk now: make Explorer drop the old cached icon before we restart.
+      await invoke("refresh_icons").catch(() => undefined);
       await relaunch();
       return null;
     } catch (e) {
