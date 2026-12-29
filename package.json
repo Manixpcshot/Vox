@@ -1,7 +1,7 @@
 {
   "name": "vox",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Vox — offline speech to text on Windows, powered by TinyASR",
   "scripts": {
@@ -13,6 +13,9 @@
     "app:build": "tauri build"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@fontsource-variable/vazirmatn": "^6.0.1",
     "@tauri-apps/api": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.5.0",
     "@tauri-apps/plugin-process": "^2.3.0",

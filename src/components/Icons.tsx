@@ -53,6 +53,16 @@ const shapes = {
     </>
   ),
   wave: <path d="M4 12h1.5M8.2 8v8M12 4.8v14.4M15.8 8.6v6.8M20 11.2v1.6" />,
+  // the mark itself: five bars whose ends trace a V, matching the app icon
+  vox: (
+    <>
+      <rect x="2.3" y="3.1" width="2.6" height="12" rx="1.3" fill="currentColor" stroke="none" />
+      <rect x="6.5" y="4.1" width="2.6" height="13" rx="1.3" fill="currentColor" stroke="none" />
+      <rect x="10.7" y="5.1" width="2.6" height="14" rx="1.3" fill="currentColor" stroke="none" />
+      <rect x="14.9" y="4.1" width="2.6" height="13" rx="1.3" fill="currentColor" stroke="none" />
+      <rect x="19.1" y="3.1" width="2.6" height="12" rx="1.3" fill="currentColor" stroke="none" />
+    </>
+  ),
   alert: (
     <>
       <path d="M12 4.4 21 19.6H3L12 4.4z" />

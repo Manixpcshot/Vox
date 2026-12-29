@@ -145,7 +145,7 @@ export default function App() {
         <header className="header">
           <div className="brand">
             <div className="brand-mark">
-              <Icon name="wave" size={19} stroke={2.3} />
+              <Icon name="vox" size={20} />
             </div>
             <div className="brand-text">
               <span className="brand-name">VOX</span>
