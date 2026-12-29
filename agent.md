@@ -25,6 +25,7 @@ version every attempt, tags are immutable).
 | ASR | `tinyasr` (Rust crate, pinned git revision) — int4 Zipformer2 transducer, 16 kHz mono f32 in |
 | Models | Language packs downloaded at runtime from `TelegramMessenger/TinyASR` on Hugging Face |
 | Updates | `tauri-plugin-updater` → `https://github.com/Manixpcshot/Vox/releases/latest/download/latest.json` |
+| Microphone | `cpal` (WASAPI) capture thread; device chosen by name, input gain 0.25–4× applied at capture |
 | UI languages | **English (default)**, **Persian/فارسی (second, RTL)** |
 | Licence | GPL-3.0-or-later (required: tinyasr and its models are GPL-3.0) |
 
@@ -34,7 +35,8 @@ Repository: <https://github.com/Manixpcshot/Vox>
 
 ```
 %APPDATA%\io.github.manixpcshot.vox\
-  settings.json            uiLang, theme, pack, lang, beam, threads, keepAudio, autoUpdate
+  settings.json            uiLang, theme, pack, lang, beam, threads, micDevice, micGain,
+                           keepAudio, autoUpdate
   models\<pack>.tzf        uncompressed recognizer, e.g. en-fa.tzf
   models\silero_vad.onnx   required VAD
   models\tinypar.tpar      optional paragraphing
@@ -56,12 +58,15 @@ src/                      frontend (React + TS)
   components/Background.tsx    drifting aurora blobs + grain layer
   main.tsx                mounts React and the three bundled variable fonts
   theme.ts                the 5 themes (aurora, ember, mint, onyx, porcelain)
+  updater.ts              update state machine (check → available → download → install)
+  time.ts                 relative timestamps + byte formatting for the settings page
   bridge.ts               typed wrappers over every Tauri command
   i18n.ts                 en + fa dictionaries, pack labels, language names
   styles.css              design system: theme variables, glass, motion keyframes
 src-tauri/
   src/lib.rs              state, every #[tauri::command], app setup
-  src/audio.rs            cpal capture thread, sinc resampler to 16 kHz, WAV writer
+  src/audio.rs            cpal capture + level-only monitor threads, device pick, input gain,
+                          sinc resampler to 16 kHz, WAV writer
   src/engine.rs           tinyasr wrapper (load pack, full-context pass, word joining)
   src/worker.rs           dedicated recognizer thread (owns the models, runs jobs)
   src/download.rs         Hugging Face fetch + gunzip + progress events
@@ -75,6 +80,21 @@ src-tauri/
 scripts/release.sh             the release skill in executable form
 scripts/bump-version.mjs       syncs version across package.json / tauri.conf.json / Cargo.toml
 ```
+
+Mic + updater invariants:
+
+- **Microphone**: `settings.micDevice` ("" = system default) is resolved in `audio::resolve` and
+  silently falls back to the default device when a saved name no longer exists — never fail a
+  recording because a USB mic was unplugged. Gain is applied **before** clamping in the capture
+  callback, so the level meter shows exactly what the recognizer hears. The settings page's
+  "Test microphone" uses a *separate*, level-only monitor thread (`start_monitor` /
+  `monitor_level` / `stop_monitor`) that never touches the recording path, and it is stopped on
+  unmount.
+- **Updater**: all state lives in `src/updater.ts` (`idle | checking | latest | available |
+  downloading | installing | error`); the banner and the settings card read the same object. Checks
+  run once after startup and then every 6 h while `autoUpdate` is on. Never call `check()` while a
+  download is in flight (`busy` ref guards it), and always surface `error` in the UI instead of a
+  bare throw.
 
 Invariants worth keeping:
 

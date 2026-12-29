@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
-use audio::RecorderHandle;
+use audio::{MonitorHandle, RecorderHandle};
 use settings::Settings;
 use worker::Job;
 
@@ -64,6 +64,7 @@ pub struct AppState {
     data_dir: PathBuf,
     settings: Mutex<Settings>,
     recorder: Mutex<Option<RecorderHandle>>,
+    monitor: Mutex<Option<MonitorHandle>>,
     jobs: mpsc::Sender<Job>,
 }
 
@@ -165,6 +166,66 @@ fn delete_pack(state: State<'_, AppState>, pack_id: String) -> Result<(), String
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Inputs {
+    devices: Vec<String>,
+    default: Option<String>,
+}
+
+#[tauri::command]
+async fn list_inputs() -> Result<Inputs, String> {
+    tauri::async_runtime::spawn_blocking(|| Inputs { devices: audio::inputs(), default: audio::default_input() })
+        .await
+        .map_err(|e| format!("err/mic: {e}"))
+}
+
+#[tauri::command]
+async fn start_monitor(state: State<'_, AppState>, device: Option<String>, gain: Option<f32>) -> Result<(), String> {
+    let settings = state.settings()?;
+    let device = device.filter(|d| !d.trim().is_empty()).or_else(|| {
+        if settings.mic_device.trim().is_empty() {
+            None
+        } else {
+            Some(settings.mic_device.clone())
+        }
+    });
+    let gain = gain.unwrap_or(settings.mic_gain);
+    let handle = tauri::async_runtime::spawn_blocking(move || audio::start_monitor(device, gain))
+        .await
+        .map_err(|e| format!("err/mic: {e}"))??;
+    let previous = {
+        let mut slot = state.monitor.lock().map_err(|_| "err/state".to_string())?;
+        slot.replace(handle)
+    };
+    if let Some(previous) = previous {
+        previous.stop();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_monitor(state: State<'_, AppState>) -> Result<(), String> {
+    let handle = {
+        let mut slot = state.monitor.lock().map_err(|_| "err/state".to_string())?;
+        slot.take()
+    };
+    if let Some(handle) = handle {
+        handle.stop();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn monitor_level(state: State<'_, AppState>) -> f32 {
+    state
+        .monitor
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|handle| handle.level()))
+        .unwrap_or(0.0)
+}
+
 #[tauri::command]
 async fn start_recording(state: State<'_, AppState>) -> Result<(), String> {
     let already = state
@@ -175,7 +236,10 @@ async fn start_recording(state: State<'_, AppState>) -> Result<(), String> {
     if already {
         return Err("err/already_recording".to_string());
     }
-    let handle = tauri::async_runtime::spawn_blocking(audio::start)
+    let settings = state.settings()?;
+    let device = if settings.mic_device.trim().is_empty() { None } else { Some(settings.mic_device.clone()) };
+    let gain = settings.mic_gain;
+    let handle = tauri::async_runtime::spawn_blocking(move || audio::start(device, gain))
         .await
         .map_err(|e| format!("err/mic: {e}"))??;
     if let Ok(mut slot) = state.recorder.lock() {
@@ -301,6 +365,7 @@ pub fn run() {
                 data_dir,
                 settings: Mutex::new(loaded),
                 recorder: Mutex::new(None),
+                monitor: Mutex::new(None),
                 jobs,
             });
             Ok(())
@@ -310,6 +375,10 @@ pub fn run() {
             get_settings,
             save_settings,
             catalog,
+            list_inputs,
+            start_monitor,
+            stop_monitor,
+            monitor_level,
             download_pack,
             download_components,
             delete_pack,

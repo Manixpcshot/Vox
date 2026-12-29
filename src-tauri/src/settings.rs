@@ -17,6 +17,10 @@ pub struct Settings {
     pub beam: usize,
     /// CPU threads for the recognizer.
     pub threads: usize,
+    /// Microphone device name; empty means the system default.
+    pub mic_device: String,
+    /// Input gain applied at capture time (1.0 = untouched).
+    pub mic_gain: f32,
     /// Keep a .wav copy of every recording.
     pub keep_audio: bool,
     /// Check GitHub releases on startup.
@@ -36,6 +40,8 @@ impl Default for Settings {
             lang: "en".to_string(),
             beam: 4,
             threads: cores,
+            mic_device: String::new(),
+            mic_gain: 1.0,
             keep_audio: true,
             auto_update: true,
         }
@@ -53,6 +59,9 @@ pub fn load(data_dir: &Path) -> Settings {
     }
     if settings.threads == 0 {
         settings.threads = Settings::default().threads;
+    }
+    if !(0.25..=4.0).contains(&settings.mic_gain) {
+        settings.mic_gain = 1.0;
     }
     if settings.ui_lang != "fa" {
         settings.ui_lang = "en".to_string();

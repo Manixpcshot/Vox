@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { check, type DownloadEvent as UpdateEvent, type Update } from "@tauri-apps/plugin-updater";
-import { relaunch } from "@tauri-apps/plugin-process";
 import { api, type AppInfo, type Catalog, type Settings } from "./bridge";
 import { translate, type TKey, type UiLang } from "./i18n";
 import { applyTheme } from "./theme";
+import { formatBytes } from "./time";
+import { UPDATE_INTERVAL_MS, useUpdater } from "./updater";
 import Background from "./components/Background";
 import { Icon, type IconName } from "./components/Icons";
 import Dictate from "./components/Dictate";
@@ -19,6 +19,8 @@ const DEFAULT_SETTINGS: Settings = {
   lang: "en",
   beam: 4,
   threads: 4,
+  micDevice: "",
+  micGain: 1,
   keepAudio: true,
   autoUpdate: true,
 };
@@ -29,11 +31,10 @@ export default function App() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [tab, setTab] = useState<Tab>("dictate");
   const [toast, setToast] = useState<{ id: number; msg: string; error: boolean } | null>(null);
-  const [update, setUpdate] = useState<Update | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  const [progress, setProgress] = useState<{ pct: number; label: string } | null>(null);
   const [ready, setReady] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
+  const { info: updater, check: checkUpdates, install: installUpdate } = useUpdater();
 
   const uiLang: UiLang = settings.uiLang === "fa" ? "fa" : "en";
   const t = useCallback((key: TKey, vars?: Record<string, string>) => translate(uiLang, key, vars), [uiLang]);
@@ -64,23 +65,6 @@ export default function App() {
     });
   }, []);
 
-  const runUpdateCheck = useCallback(
-    async (manual: boolean) => {
-      try {
-        const found = await check({ timeout: 20000 });
-        if (found) {
-          setUpdate(found);
-          setDismissed(false);
-        } else if (manual) {
-          notify(translate(uiLang, "settings.upToDate"));
-        }
-      } catch (e) {
-        if (manual) notify(String(e), true);
-      }
-    },
-    [notify, uiLang],
-  );
-
   useEffect(() => {
     (async () => {
       const [loadedSettings, appInfo] = await Promise.all([api.getSettings(), api.appInfo()]);
@@ -91,11 +75,13 @@ export default function App() {
     })().catch((e) => notify(String(e), true));
   }, [notify, reloadCatalog]);
 
+  // Background update checks: once at startup, then every few hours.
   useEffect(() => {
     if (!ready || !settings.autoUpdate) return;
-    void runUpdateCheck(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
+    void checkUpdates();
+    const id = window.setInterval(() => void checkUpdates(), UPDATE_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [ready, settings.autoUpdate, checkUpdates]);
 
   useEffect(() => {
     document.documentElement.lang = uiLang;
@@ -106,37 +92,31 @@ export default function App() {
     applyTheme(settings.theme);
   }, [settings.theme]);
 
-  const installUpdate = useCallback(async () => {
-    if (!update) return;
-    setProgress({ pct: 0, label: translate(uiLang, "update.downloading") });
-    try {
-      let total = 0;
-      let received = 0;
-      await update.downloadAndInstall((event: UpdateEvent) => {
-        if (event.event === "Started") {
-          total = event.data.contentLength ?? 0;
-        } else if (event.event === "Progress") {
-          received += event.data.chunkLength;
-          setProgress({
-            pct: total > 0 ? Math.min(1, received / total) : 0,
-            label: translate(uiLang, "update.downloading"),
-          });
-        } else if (event.event === "Finished") {
-          setProgress({ pct: 1, label: translate(uiLang, "update.installing") });
-        }
-      });
-      await relaunch();
-    } catch (e) {
-      setProgress(null);
-      notify(`${translate(uiLang, "update.failed")} — ${e}`, true);
-    }
-  }, [update, uiLang, notify]);
+  // A new version arriving should always re-show the banner.
+  useEffect(() => {
+    if (updater.status === "available") setDismissed(false);
+  }, [updater.status, updater.version]);
+
+  const manualCheck = useCallback(async () => {
+    const result = await checkUpdates();
+    if (result.error) notify(result.error, true);
+    else if (!result.found) notify(t("settings.upToDate"));
+    else notify(t("update.available", { v: result.version ?? "" }));
+  }, [checkUpdates, notify, t]);
+
+  const installNow = useCallback(async () => {
+    const error = await installUpdate();
+    if (error) notify(`${t("update.failed")} — ${error}`, true);
+  }, [installUpdate, notify, t]);
 
   const navItems: { id: Tab; icon: IconName; label: string }[] = [
     { id: "dictate", icon: "mic", label: t("tab.dictate") },
     { id: "models", icon: "layers", label: t("tab.models") },
     { id: "settings", icon: "sliders", label: t("tab.settings") },
   ];
+
+  const busyDownload = updater.status === "downloading" || updater.status === "installing";
+  const showBanner = !dismissed && (updater.status === "available" || busyDownload);
 
   return (
     <>
@@ -167,30 +147,43 @@ export default function App() {
             ))}
           </nav>
 
-          {update && (
-            <button className="header-tag" onClick={() => setDismissed(false)} title={t("update.available", { v: update.version })}>
-              <span className="dot" />
-              v{update.version}
+          {updater.version && (updater.status === "available" || busyDownload) && (
+            <button
+              className="header-tag"
+              onClick={() => {
+                setDismissed(false);
+                setTab("settings");
+              }}
+              title={t("update.available", { v: updater.version })}
+            >
+              <span className="dot" />v{updater.version}
             </button>
           )}
         </header>
 
         <main className="content">
-          {update && !dismissed && (
+          {showBanner && (
             <div className="banner-wrap">
               <div className="banner">
-                <Icon name="arrowDown" size={18} />
+                <Icon name={busyDownload ? "download" : "arrowDown"} size={18} />
                 <div className="grow">
-                  {progress ? progress.label : t("update.available", { v: update.version })}
-                  {progress && (
+                  {updater.status === "installing"
+                    ? t("settings.updInstalling")
+                    : updater.status === "downloading"
+                      ? t("settings.updDownloading", {
+                          pct: String(Math.round(updater.pct * 100)),
+                          size: formatBytes(updater.downloaded),
+                        })
+                      : t("update.available", { v: updater.version ?? "" })}
+                  {busyDownload && (
                     <div className="bar" style={{ marginTop: 8 }}>
-                      <i style={{ width: `${Math.round(progress.pct * 100)}%` }} />
+                      <i style={{ width: `${Math.max(3, Math.round(updater.pct * 100))}%` }} />
                     </div>
                   )}
                 </div>
-                {!progress && (
+                {!busyDownload && (
                   <>
-                    <button className="btn primary" onClick={installUpdate}>
+                    <button className="btn primary" onClick={installNow}>
                       <Icon name="download" size={15} />
                       {t("update.install")}
                     </button>
@@ -228,8 +221,10 @@ export default function App() {
               lang={uiLang}
               settings={settings}
               info={info}
+              updater={updater}
               save={save}
-              onCheckUpdate={() => runUpdateCheck(true)}
+              onCheckUpdate={manualCheck}
+              onInstallUpdate={installNow}
               notify={notify}
             />
           )}

@@ -1,8 +1,9 @@
 //! Microphone capture (WASAPI through cpal), resampling to the 16 kHz mono the
-//! recognizer wants, and the small WAV writer used for saved recordings.
+//! recognizer wants, a level-only monitor for the settings page, and the small
+//! WAV writer used for saved recordings.
 //!
 //! The `cpal` stream is not `Send` on every backend, so it lives on its own
-//! thread; the rest of the app only ever touches this small handle.
+//! thread; the rest of the app only ever touches a small handle.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -13,6 +14,40 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 
 pub const TARGET_RATE: u32 = 16_000;
+
+/// Every input device the host reports, de-duplicated, in enumeration order.
+pub fn inputs() -> Vec<String> {
+    let host = cpal::default_host();
+    let mut names: Vec<String> = Vec::new();
+    if let Ok(devices) = host.input_devices() {
+        for device in devices {
+            if let Ok(name) = device.name() {
+                if !names.iter().any(|existing| existing == &name) {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    names
+}
+
+pub fn default_input() -> Option<String> {
+    cpal::default_host().default_input_device().and_then(|d| d.name().ok())
+}
+
+fn resolve(host: &cpal::Host, wanted: Option<&str>) -> Option<cpal::Device> {
+    if let Some(name) = wanted.map(str::trim).filter(|name| !name.is_empty()) {
+        if let Ok(devices) = host.input_devices() {
+            for device in devices {
+                if device.name().map(|actual| actual == name).unwrap_or(false) {
+                    return Some(device);
+                }
+            }
+        }
+    }
+    // Missing/stale device name: fall back to the system default instead of failing.
+    host.default_input_device()
+}
 
 pub struct RecorderHandle {
     stop: Sender<()>,
@@ -46,16 +81,33 @@ impl RecorderHandle {
     }
 }
 
-pub fn start() -> Result<RecorderHandle, String> {
+pub struct MonitorHandle {
+    stop: Sender<()>,
+    peak: Arc<AtomicU32>,
+}
+
+impl MonitorHandle {
+    pub fn level(&self) -> f32 {
+        f32::from_bits(self.peak.load(Ordering::Relaxed))
+    }
+
+    pub fn stop(self) {
+        let _ = self.stop.send(());
+    }
+}
+
+pub fn start(device: Option<String>, gain: f32) -> Result<RecorderHandle, String> {
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
     let (done_tx, done_rx) = mpsc::channel::<Result<Vec<f32>, String>>();
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
     let peak = Arc::new(AtomicU32::new(0.0f32.to_bits()));
+    let sink = Arc::new(Mutex::new(Vec::<f32>::new()));
 
+    let thread_sink = Arc::clone(&sink);
     let thread_peak = Arc::clone(&peak);
     std::thread::Builder::new()
         .name("vox-capture".to_string())
-        .spawn(move || capture(ready_tx, stop_rx, done_tx, thread_peak))
+        .spawn(move || capture(device, gain, Some(thread_sink), thread_peak, ready_tx, stop_rx, Some(done_tx)))
         .map_err(|e| format!("err/mic: {e}"))?;
 
     match ready_rx.recv_timeout(Duration::from_secs(6)) {
@@ -65,14 +117,35 @@ pub fn start() -> Result<RecorderHandle, String> {
     }
 }
 
+pub fn start_monitor(device: Option<String>, gain: f32) -> Result<MonitorHandle, String> {
+    let (stop_tx, stop_rx) = mpsc::channel::<()>();
+    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
+    let peak = Arc::new(AtomicU32::new(0.0f32.to_bits()));
+    let thread_peak = Arc::clone(&peak);
+
+    std::thread::Builder::new()
+        .name("vox-monitor".to_string())
+        .spawn(move || capture(device, gain, None, thread_peak, ready_tx, stop_rx, None))
+        .map_err(|e| format!("err/mic: {e}"))?;
+
+    match ready_rx.recv_timeout(Duration::from_secs(6)) {
+        Ok(Ok(())) => Ok(MonitorHandle { stop: stop_tx, peak }),
+        Ok(Err(e)) => Err(e),
+        Err(_) => Err("err/mic: device did not start".to_string()),
+    }
+}
+
 fn capture(
+    device_name: Option<String>,
+    gain: f32,
+    sink: Option<Arc<Mutex<Vec<f32>>>>,
+    peak: Arc<AtomicU32>,
     ready: Sender<Result<(), String>>,
     stop: Receiver<()>,
-    done: Sender<Result<Vec<f32>, String>>,
-    peak: Arc<AtomicU32>,
+    done: Option<Sender<Result<Vec<f32>, String>>>,
 ) {
     let host = cpal::default_host();
-    let Some(device) = host.default_input_device() else {
+    let Some(device) = resolve(&host, device_name.as_deref()) else {
         let _ = ready.send(Err("err/no_device".to_string()));
         return;
     };
@@ -88,22 +161,22 @@ fn capture(
     let channels = supported.channels() as usize;
     let format = supported.sample_format();
     let config: cpal::StreamConfig = supported.into();
-    let buffer = Arc::new(Mutex::new(Vec::<f32>::with_capacity(rate as usize * 60)));
+    let gain = gain.clamp(0.25, 4.0);
 
-    macro_rules! build {
+    macro_rules! make {
         ($t:ty) => {
-            build_stream::<$t>(&device, &config, channels, Arc::clone(&buffer), Arc::clone(&peak))
+            build_stream::<$t>(&device, &config, channels, sink.clone(), Arc::clone(&peak), gain)
         };
     }
 
     let stream = match format {
-        SampleFormat::F32 => build!(f32),
-        SampleFormat::I16 => build!(i16),
-        SampleFormat::U16 => build!(u16),
-        SampleFormat::I32 => build!(i32),
-        SampleFormat::I8 => build!(i8),
-        SampleFormat::U8 => build!(u8),
-        SampleFormat::F64 => build!(f64),
+        SampleFormat::F32 => make!(f32),
+        SampleFormat::I16 => make!(i16),
+        SampleFormat::U16 => make!(u16),
+        SampleFormat::I32 => make!(i32),
+        SampleFormat::I8 => make!(i8),
+        SampleFormat::U8 => make!(u8),
+        SampleFormat::F64 => make!(f64),
         other => Err(format!("err/mic: unsupported sample format {other:?}")),
     };
 
@@ -124,16 +197,21 @@ fn capture(
     drop(stream);
     peak.store(0.0f32.to_bits(), Ordering::Relaxed);
 
-    let raw = buffer.lock().map(|mut b| std::mem::take(&mut *b)).unwrap_or_default();
-    let _ = done.send(Ok(resample(&raw, rate)));
+    if let Some(done) = done {
+        let raw = sink
+            .and_then(|buffer| buffer.lock().ok().map(|mut samples| std::mem::take(&mut *samples)))
+            .unwrap_or_default();
+        let _ = done.send(Ok(resample(&raw, rate)));
+    }
 }
 
 fn build_stream<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
     channels: usize,
-    buffer: Arc<Mutex<Vec<f32>>>,
+    sink: Option<Arc<Mutex<Vec<f32>>>>,
     peak: Arc<AtomicU32>,
+    gain: f32,
 ) -> Result<cpal::Stream, String>
 where
     T: SizedSample + Send + 'static,
@@ -145,9 +223,7 @@ where
         .build_input_stream(
             config,
             move |data: &[T], _: &cpal::InputCallbackInfo| {
-                let Ok(mut sink) = buffer.lock() else {
-                    return;
-                };
+                let mut collected = sink.as_ref().and_then(|buffer| buffer.lock().ok());
                 let mut loudest = 0.0f32;
                 for frame in data.chunks(channels) {
                     let mut mixed = 0.0f32;
@@ -155,12 +231,14 @@ where
                         let value: f32 = Sample::from_sample(sample);
                         mixed += value;
                     }
-                    let mono = mixed / channels as f32;
+                    let mono = ((mixed / channels as f32) * gain).clamp(-1.0, 1.0);
                     let level = mono.abs();
                     if level > loudest {
                         loudest = level;
                     }
-                    sink.push(mono);
+                    if let Some(samples) = collected.as_mut() {
+                        samples.push(mono);
+                    }
                 }
                 peak.store(loudest.min(1.0).to_bits(), Ordering::Relaxed);
             },
