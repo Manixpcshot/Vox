@@ -28,7 +28,9 @@ export default function Dictate({ lang, settings, catalog, save, onGoModels, not
   const t = (key: TKey, vars?: Record<string, string>) => translate(lang, key, vars);
 
   const activePack = catalog?.packs.find((p) => p.id === settings.pack) ?? null;
-  const ready = Boolean(activePack?.installed && catalog?.components.vad);
+  const known = catalog !== null;
+  const ready = !known || Boolean(activePack?.installed && catalog?.components.vad);
+  const blocked = known && !ready;
 
   useEffect(() => {
     let un: (() => void) | undefined;
@@ -37,6 +39,14 @@ export default function Dictate({ lang, settings, catalog, save, onGoModels, not
       .catch(() => undefined);
     return () => un?.();
   }, []);
+
+  // Keep the chosen language inside whatever the active pack actually offers.
+  useEffect(() => {
+    const packLangs = activePack?.langs ?? [];
+    if (packLangs.length > 0 && !packLangs.includes(settings.lang)) {
+      void save({ lang: packLangs[0] });
+    }
+  }, [activePack, settings.lang, save]);
 
   useEffect(() => {
     if (phase !== "recording") return;
@@ -120,7 +130,7 @@ export default function Dictate({ lang, settings, catalog, save, onGoModels, not
         <p className="page-sub">{t("dictate.subtitle")}</p>
       </div>
 
-      {!ready && (
+      {blocked && (
         <div className="card" style={{ borderColor: "rgba(255,178,122,.5)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <span className="badge missing">{t("models.absent")}</span>
