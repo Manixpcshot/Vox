@@ -1,0 +1,69 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type Settings = {
+  uiLang: string;
+  pack: string;
+  lang: string;
+  beam: number;
+  threads: number;
+  keepAudio: boolean;
+  autoUpdate: boolean;
+};
+
+export type Pack = {
+  id: string;
+  file: string;
+  langs: string[];
+  bytes: number;
+  installed: boolean;
+  recommended: boolean;
+};
+
+export type Components = { vad: boolean; para: boolean };
+
+export type Catalog = {
+  packs: Pack[];
+  components: Components;
+  modelsDir: string;
+};
+
+export type Transcript = {
+  text: string;
+  duration: number;
+  lang: string;
+  ms: number;
+};
+
+export type AppInfo = {
+  version: string;
+  modelsDir: string;
+  recordingsDir: string;
+};
+
+export type DownloadEvent = {
+  id: string;
+  downloaded: number;
+  total: number;
+  done: boolean;
+  phase: string;
+  error?: string | null;
+};
+
+export type PartialEvent = { text: string };
+
+export const api = {
+  appInfo: () => invoke<AppInfo>("app_info"),
+  getSettings: () => invoke<Settings>("get_settings"),
+  saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
+  catalog: () => invoke<Catalog>("catalog"),
+  downloadPack: (packId: string) => invoke<void>("download_pack", { packId }),
+  downloadComponents: () => invoke<void>("download_components"),
+  deletePack: (packId: string) => invoke<void>("delete_pack", { packId }),
+  startRecording: () => invoke<void>("start_recording"),
+  stopRecording: () => invoke<Transcript>("stop_recording"),
+  cancelRecording: () => invoke<void>("cancel_recording"),
+  level: () => invoke<number>("recording_level"),
+  isRecording: () => invoke<boolean>("is_recording"),
+  openPath: (path: string) => invoke<void>("open_path", { path }),
+  saveText: (text: string) => invoke<string>("save_text", { text }),
+};

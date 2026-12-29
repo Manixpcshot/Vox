@@ -1,0 +1,64 @@
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// Interface language: "en" or "fa".
+    pub ui_lang: String,
+    /// Active model pack id, e.g. "en-fa".
+    pub pack: String,
+    /// Language code used for transcription, one of the pack's languages.
+    pub lang: String,
+    /// Beam width of the full-context pass.
+    pub beam: usize,
+    /// CPU threads for the recognizer.
+    pub threads: usize,
+    /// Keep a .wav copy of every recording.
+    pub keep_audio: bool,
+    /// Check GitHub releases on startup.
+    pub auto_update: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            .clamp(2, 8);
+        Settings {
+            ui_lang: "en".to_string(),
+            pack: "en-fa".to_string(),
+            lang: "en".to_string(),
+            beam: 4,
+            threads: cores,
+            keep_audio: true,
+            auto_update: true,
+        }
+    }
+}
+
+pub fn load(data_dir: &Path) -> Settings {
+    let path = data_dir.join("settings.json");
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return Settings::default();
+    };
+    let mut settings: Settings = serde_json::from_str(&raw).unwrap_or_default();
+    if settings.beam == 0 {
+        settings.beam = 4;
+    }
+    if settings.threads == 0 {
+        settings.threads = Settings::default().threads;
+    }
+    if settings.ui_lang != "fa" {
+        settings.ui_lang = "en".to_string();
+    }
+    settings
+}
+
+pub fn save(data_dir: &Path, settings: &Settings) -> Result<(), String> {
+    let path = data_dir.join("settings.json");
+    let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    std::fs::write(&path, json).map_err(|e| format!("err/settings: {e}"))
+}

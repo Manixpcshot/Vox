@@ -1,0 +1,230 @@
+# agent.md — Vox operating manual for AI agents
+
+> **Read this first, every session.** Vox is a Windows desktop app that turns speech into text
+> offline with [TinyASR](https://github.com/dkaraush/tinyasr) (the speech model Telegram open-sourced).
+> This file is also uploaded as an asset on **every GitHub release**, so the rules travel with the build.
+
+---
+
+## 0. The one rule that is never skipped
+
+**Every change ends with a published release.**
+
+A change is not "done" until `gh release list` shows a new tag for it. Not a commit, not a push —
+a **release**. Use the skill in §5.1. If a build fails, fix it and release again (bump the patch
+version every attempt, tags are immutable).
+
+---
+
+## 1. What Vox is
+
+| | |
+|---|---|
+| Stack | Rust + WebView. **Tauri 2** (Rust backend, WebView2 frontend), React 18 + TypeScript + Vite |
+| Target | **Windows 10/11 x64 only** for now (NSIS installer, `currentUser` install mode) |
+| ASR | `tinyasr` (Rust crate, pinned git revision) — int4 Zipformer2 transducer, 16 kHz mono f32 in |
+| Models | Language packs downloaded at runtime from `TelegramMessenger/TinyASR` on Hugging Face |
+| Updates | `tauri-plugin-updater` → `https://github.com/Manixpcshot/Vox/releases/latest/download/latest.json` |
+| UI languages | **English (default)**, **Persian/فارسی (second, RTL)** |
+| Licence | GPL-3.0-or-later (required: tinyasr and its models are GPL-3.0) |
+
+Repository: <https://github.com/Manixpcshot/Vox>
+
+### Data layout (per user, at runtime)
+
+```
+%APPDATA%\io.github.manixpcshot.vox\
+  settings.json            uiLang, pack, lang, beam, threads, keepAudio, autoUpdate
+  models\<pack>.tzf        uncompressed recognizer, e.g. en-fa.tzf
+  models\silero_vad.onnx   required VAD
+  models\tinypar.tpar      optional paragraphing
+  recordings\vox-<ts>.wav  saved takes (when keepAudio is on)
+  exports\vox-<ts>.txt     "Save as .txt" output
+```
+
+---
+
+## 2. Code map
+
+```
+src/                      frontend (React + TS)
+  App.tsx                 shell: tabs, settings, update banner
+  components/Dictate.tsx  mic button, level meter, transcript
+  components/Models.tsx   pack catalogue, downloads with progress, core components
+  components/SettingsView.tsx
+  bridge.ts               typed wrappers over every Tauri command
+  i18n.ts                 en + fa dictionaries, pack labels, language names
+src-tauri/
+  src/lib.rs              state, every #[tauri::command], app setup
+  src/audio.rs            cpal capture thread, sinc resampler to 16 kHz, WAV writer
+  src/engine.rs           tinyasr wrapper (load pack, full-context pass, word joining)
+  src/worker.rs           dedicated recognizer thread (owns the models, runs jobs)
+  src/download.rs         Hugging Face fetch + gunzip + progress events
+  src/catalog.rs          the 38 TinyASR language packs (id, file, langs, size)
+  src/settings.rs         persisted settings
+  tauri.conf.json         window, bundle, updater endpoints + public key
+  capabilities/default.json
+.github/workflows/ci.yml       typecheck + `cargo check` on Windows (every push)
+.github/workflows/release.yml  build, sign, publish, attach agent.md (on `v*` tag)
+.github/updater/vox.key        updater signing key (see §6)
+scripts/release.sh             the release skill in executable form
+scripts/bump-version.mjs       syncs version across package.json / tauri.conf.json / Cargo.toml
+```
+
+Invariants worth keeping:
+
+- The **recognizer lives on its own thread** (`worker.rs`). Never put `tinyasr::Models` in shared
+  state or run it on the webview thread; a job goes in through `std::sync::mpsc`, the answer comes
+  back through a `tokio::sync::oneshot`.
+- **Downloads** run inside `spawn_blocking`, emit `vox://download` every ~220 ms, and gunzip to a
+  `.partial` file before renaming — never leave half-written `.tzf` files behind.
+- **Errors cross the IPC boundary as codes**, not prose: `err/model_missing`, `err/vad_missing`,
+  `err/no_device`, `err/mic: …`. `src/errors.ts` maps them to localized text. Keep that contract.
+- Frontend types are camelCase (`#[serde(rename_all = "camelCase")]` on every crossing struct).
+
+---
+
+## 3. Build & run (Windows, or CI)
+
+```bash
+npm ci
+npm run build          # tsc --noEmit && vite build   (must pass before any release)
+npm run app:dev        # tauri dev — needs a mic, so it is a Windows-only flow
+npm run app:build      # produces src-tauri/target/release/bundle/nsis/*.exe + *.sig
+```
+
+Prerequisites: Node 20+, Rust stable 1.85+ (edition 2024 dependency), WebView2 runtime,
+MSVC build tools. CI uses `windows-latest` and does all of this for you — prefer CI over a local
+Windows box when you cannot run one.
+
+Cheap verification that works anywhere:
+
+```bash
+npm run build                              # frontend typecheck + bundle
+cd src-tauri && cargo check --all-targets  # backend, needs a Windows runner to be meaningful
+```
+
+---
+
+## 4. i18n rules
+
+- English is the **primary** language: all new strings land in `en` first.
+- Persian is the **second** language: mirror every key into `fa` in `src/i18n.ts`, RTL is handled by
+  `document.documentElement.dir`, layout uses logical CSS properties (`inset-inline`, `margin-inline`).
+- Transcription languages are **not** UI languages: they come from the installed pack's `langs`
+  (`en-fa` → `en`, `fa`). A pack must be installed before its languages are offered.
+- Never add Arabic/Spanish/… *interface* translations without being asked; packs for those
+  *recognition* languages are already in the Models catalogue.
+
+---
+
+## 5. Skills
+
+### 5.1 `release` — required after every change
+
+```bash
+./scripts/release.sh           # patch bump (default)
+./scripts/release.sh minor     # or: major / explicit 1.4.2
+```
+
+What it does, and what to do by hand if the script is unavailable:
+
+1. `npm run build` — refuse to ship a broken frontend.
+2. Bump the version in **three** places (`package.json`, `src-tauri/tauri.conf.json`,
+   `src-tauri/Cargo.toml`): `node scripts/bump-version.mjs patch`.
+3. `git add -A && git commit -m "release: vX.Y.Z"`.
+4. `git tag -a vX.Y.Z -m "Vox vX.Y.Z"` — tags are the release trigger.
+5. `git push origin <current branch> && git push origin vX.Y.Z`.
+6. `.github/workflows/release.yml` builds on `windows-latest`, signs the updater artifacts, creates
+   the GitHub release (`latest.json` included for auto-update) and attaches `agent.md`.
+7. Verify: `gh release view vX.Y.Z` and `gh run watch`.
+
+Hard requirements the workflow depends on:
+
+- The tag **must** match `version` in `tauri.conf.json` (`tauri-action` uses `v__VERSION__`).
+- `bundle.createUpdaterArtifacts: true` must stay set, otherwise no `.sig`/`latest.json` is produced
+  and installed apps stop seeing updates.
+- `agent.md` must exist at the repo root — the workflow uploads it to the release.
+
+### 5.2 `verify` — before tagging
+
+```bash
+npm run build                     # zero TypeScript errors
+git diff --stat                   # know what you are shipping
+gh run list --limit 3             # CI status of the last pushes
+```
+
+### 5.3 `add-language-pack`
+
+1. Get the file name from <https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models>.
+2. Add a `PackDef` in `src-tauri/src/catalog.rs` (id = file name without `.tzf.gz`, langs, exact
+   byte size) and a label + native name in `PACK_LABELS` in `src/i18n.ts` (plus `LANG_NAMES`).
+3. No other change is needed: downloads, progress, install/delete and the language chips all read
+   from the catalogue.
+4. Release (§5.1).
+
+### 5.4 `debug-update`
+
+Symptom → cause:
+
+| Symptom | Cause |
+|---|---|
+| No update banner ever | `latest.json` missing from the latest release, or tag ≠ version in `tauri.conf.json` |
+| `signature verification failed` | App was built with a different `bundle.pubkey` than the key that signed the release. Regenerate the pair, update `tauri.conf.json`, re-release, and reinstall (an install signed with the old key cannot update itself) |
+| Update downloads, nothing happens | NSIS `passive` install mode needs the app to exit; `process:default` permission and `relaunch()` must stay wired in `App.tsx` |
+| Release job fails at signing | `TAURI_SIGNING_PRIVATE_KEY` secret missing **and** `.github/updater/vox.key` unreadable |
+
+### 5.5 `debug-microphone`
+
+- `err/no_device` → `device.default_input_device()` returned `None`: no mic, or Windows privacy
+  settings block it (Settings → Privacy → Microphone → allow desktop apps).
+- `err/mic: …` with a WASAPI message → exclusive-mode app holds the device; retry after closing it.
+- Transcribe but empty text → VAD found no speech; check the WAV in `recordings\` is not silent, and
+  that the language matches the pack's code (`fa` audio with `lang = "en"` gives garbage).
+
+---
+
+## 6. Updater signing key (know the trade-off)
+
+`tauri.conf.json` → `plugins.updater.pubkey` is the mini-sign public key. Its private counterpart
+lives in **two** places:
+
+- `.github/updater/vox.key` (committed, used by CI when no secret is configured), and
+- the `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repo secrets, which take
+  priority when the sandbox cannot set secrets.
+
+This is intentional: the release channel and the signing key live in the same repository, so whoever
+can publish a release can already sign one. **If the repository ever changes hands, gains untrusted
+collaborators, or is made private for a closed-source build, rotate the key:**
+
+```bash
+npx tauri signer generate -w updater.key --password "<pw>"
+# put the base64 blob in tauri.conf.json -> plugins.updater.pubkey
+# put the base64 private key in .github/updater/vox.key (or the repo secrets)
+```
+
+Old installs keep verifying with the old public key — a key rotation requires one manual reinstall
+for users, so do it deliberately.
+
+---
+
+## 7. Licensing facts that shape the project
+
+- `tinyasr` library **and** the language packs are **GPL-3.0-or-later**. Shipping Vox binary-only
+  is not allowed: the source of the app must stay public under a compatible licence. Keep `LICENSE`
+  (GPL-3.0) and keep this repository public.
+- Silero VAD (the `.onnx` voice detector) is MIT.
+- Models are hosted by Telegram (`TelegramMessenger/TinyASR`); Vox does not bundle them, it fetches
+  the exact official files and unzips them. Do not mirror them into this repository.
+
+---
+
+## 8. Style rules
+
+- Rust: `cargo fmt`-clean, no `unwrap()` on anything that can fail at runtime (log and return an
+  `err/…` code instead), keep every command small and typed.
+- TypeScript: `strict`, no `any`, all IPC types in `src/bridge.ts`.
+- UI: dark, glassy panels, violet→cyan accent, one primary action per card. Logical CSS properties
+  only, so Persian RTL works without duplicated rules.
+- Comments explain *why*, not *what*. The tinyasr quirks (16 kHz mono, one language per
+  transcription, `.tzf` must be gunzipped first) are the ones worth documenting.

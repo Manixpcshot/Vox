@@ -1,0 +1,104 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: build + publish windows release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Prepare updater signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Repo secret wins; otherwise use the committed key (see agent.md §6).
+          secret_key="${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"
+          secret_pw="${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}"
+          if [ -n "$secret_key" ]; then
+            signing_key="$secret_key"
+          else
+            signing_key="$(cat .github/updater/vox.key)"
+          fi
+          if [ -z "$signing_key" ]; then
+            echo "::error::No updater signing key available"
+            exit 1
+          fi
+          # The key is a single base64 line: always terminate it, GITHUB_ENV needs whole lines.
+          {
+            echo "TAURI_SIGNING_PRIVATE_KEY<<VOX_KEY_EOF"
+            printf '%s\n' "$signing_key"
+            echo "VOX_KEY_EOF"
+          } >> "$GITHUB_ENV"
+          if [ -n "$secret_pw" ]; then
+            {
+              echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD<<VOX_PW_EOF"
+              printf '%s\n' "$secret_pw"
+              echo "VOX_PW_EOF"
+            } >> "$GITHUB_ENV"
+          fi
+          echo "signing key ready (${#signing_key} chars)"
+
+      - name: Build and publish
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Vox v__VERSION__
+          releaseBody: |
+            **Vox v__VERSION__** — offline speech to text for Windows, powered by
+            [TinyASR](https://github.com/dkaraush/tinyasr) (Telegram's speech model).
+
+            ### Install
+            1. Download `Vox___VERSION___x64-setup.exe` below.
+            2. Run it — Windows may warn about an unsigned installer, choose **More info → Run anyway**.
+            3. Open Vox → **Models** → download the *English + Persian* pack (30 MB) and the core components.
+
+            Once installed, Vox updates itself from this page: new releases show up as a banner
+            inside the app (signed with the updater key in `src-tauri/tauri.conf.json`).
+
+            ### Notes
+            - Windows 10/11 x64, WebView2 (preinstalled on Windows 11, installed by the setup on 10).
+            - Everything runs on the device. No audio, no text, no telemetry leaves your machine.
+            - Language packs are downloaded on demand from
+              [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) — GPL-3.0.
+            - Read `agent.md` (attached below) for the project's build, release and update rules.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+
+      - name: Attach agent.md and checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          tag="v$version"
+          gh release upload "$tag" agent.md --clobber
+          if [ -d "src-tauri/target/release/bundle/nsis" ]; then
+            (cd src-tauri/target/release/bundle/nsis && sha256sum *.exe > SHA256SUMS.txt) || true
+            gh release upload "$tag" src-tauri/target/release/bundle/nsis/SHA256SUMS.txt --clobber || true
+          fi
+          echo "published $tag"

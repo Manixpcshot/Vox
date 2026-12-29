@@ -1,0 +1,327 @@
+mod audio;
+mod catalog;
+mod download;
+mod engine;
+mod settings;
+mod worker;
+
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State};
+
+use audio::RecorderHandle;
+use settings::Settings;
+use worker::Job;
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transcript {
+    pub text: String,
+    pub duration: f32,
+    pub lang: String,
+    pub ms: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppInfo {
+    version: String,
+    models_dir: String,
+    recordings_dir: String,
+    data_dir: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PackInfo {
+    id: String,
+    file: String,
+    langs: Vec<String>,
+    bytes: u64,
+    installed: bool,
+    recommended: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Components {
+    vad: bool,
+    para: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Catalog {
+    packs: Vec<PackInfo>,
+    components: Components,
+    models_dir: String,
+}
+
+pub struct AppState {
+    data_dir: PathBuf,
+    settings: Mutex<Settings>,
+    recorder: Mutex<Option<RecorderHandle>>,
+    jobs: mpsc::Sender<Job>,
+}
+
+impl AppState {
+    fn models_dir(&self) -> PathBuf {
+        self.data_dir.join("models")
+    }
+
+    fn recordings_dir(&self) -> PathBuf {
+        self.data_dir.join("recordings")
+    }
+
+    fn settings(&self) -> Result<Settings, String> {
+        self.settings.lock().map(|s| s.clone()).map_err(|_| "err/state".to_string())
+    }
+}
+
+fn now_stamp() -> String {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+        .to_string()
+}
+
+#[tauri::command]
+fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
+    AppInfo {
+        version: app.package_info().version.to_string(),
+        models_dir: state.models_dir().display().to_string(),
+        recordings_dir: state.recordings_dir().display().to_string(),
+        data_dir: state.data_dir.display().to_string(),
+    }
+}
+
+#[tauri::command]
+fn get_settings(state: State<'_, AppState>) -> Settings {
+    state.settings().unwrap_or_default()
+}
+
+#[tauri::command]
+fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
+    if let Ok(mut current) = state.settings.lock() {
+        *current = settings.clone();
+    }
+    settings::save(&state.data_dir, &settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+fn catalog(state: State<'_, AppState>) -> Catalog {
+    let models = state.models_dir();
+    let packs = catalog::PACKS
+        .iter()
+        .map(|pack| PackInfo {
+            id: pack.id.to_string(),
+            file: pack.file.to_string(),
+            langs: pack.langs.iter().map(|l| (*l).to_string()).collect(),
+            bytes: pack.bytes,
+            installed: models.join(format!("{}.tzf", pack.id)).exists(),
+            recommended: pack.id == catalog::RECOMMENDED,
+        })
+        .collect();
+    Catalog {
+        packs,
+        components: Components {
+            vad: models.join(download::VAD_OUT).exists(),
+            para: models.join(download::PARA_OUT).exists(),
+        },
+        models_dir: models.display().to_string(),
+    }
+}
+
+#[tauri::command]
+async fn download_pack(app: AppHandle, state: State<'_, AppState>, pack_id: String) -> Result<(), String> {
+    let dir = state.models_dir();
+    tauri::async_runtime::spawn_blocking(move || download::install(&app, &dir, &pack_id))
+        .await
+        .map_err(|e| format!("err/worker: {e}"))?
+}
+
+#[tauri::command]
+async fn download_components(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let dir = state.models_dir();
+    tauri::async_runtime::spawn_blocking(move || download::install_components(&app, &dir))
+        .await
+        .map_err(|e| format!("err/worker: {e}"))?
+}
+
+#[tauri::command]
+fn delete_pack(state: State<'_, AppState>, pack_id: String) -> Result<(), String> {
+    if catalog::find(&pack_id).is_none() {
+        return Err(format!("err/unknown_pack: {pack_id}"));
+    }
+    let path = state.models_dir().join(format!("{pack_id}.tzf"));
+    if path.exists() {
+        std::fs::remove_file(&path).map_err(|e| format!("err/disk: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn start_recording(state: State<'_, AppState>) -> Result<(), String> {
+    let already = state
+        .recorder
+        .lock()
+        .map(|slot| slot.is_some())
+        .unwrap_or(false);
+    if already {
+        return Err("err/already_recording".to_string());
+    }
+    let handle = tauri::async_runtime::spawn_blocking(audio::start)
+        .await
+        .map_err(|e| format!("err/mic: {e}"))??;
+    if let Ok(mut slot) = state.recorder.lock() {
+        *slot = Some(handle);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn stop_recording(app: AppHandle, state: State<'_, AppState>) -> Result<Transcript, String> {
+    let handle = {
+        let mut slot = state.recorder.lock().map_err(|_| "err/state".to_string())?;
+        slot.take()
+    };
+    let handle = handle.ok_or_else(|| "err/not_recording".to_string())?;
+
+    let pcm = tauri::async_runtime::spawn_blocking(move || handle.finish())
+        .await
+        .map_err(|e| format!("err/mic: {e}"))??;
+
+    let settings = state.settings()?;
+    if settings.keep_audio && !pcm.is_empty() {
+        let path = state.recordings_dir().join(format!("vox-{}.wav", now_stamp()));
+        if let Err(e) = audio::write_wav(&path, &pcm, audio::TARGET_RATE) {
+            eprintln!("[vox] could not save the recording: {e}");
+        }
+    }
+
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    state
+        .jobs
+        .send(Job {
+            app,
+            pack: settings.pack,
+            lang: settings.lang,
+            beam: settings.beam,
+            threads: settings.threads,
+            pcm,
+            reply,
+        })
+        .map_err(|_| "err/worker".to_string())?;
+
+    answer.await.map_err(|_| "err/worker".to_string())?
+}
+
+#[tauri::command]
+fn cancel_recording(state: State<'_, AppState>) -> Result<(), String> {
+    let handle = {
+        let mut slot = state.recorder.lock().map_err(|_| "err/state".to_string())?;
+        slot.take()
+    };
+    if let Some(handle) = handle {
+        handle.discard();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn recording_level(state: State<'_, AppState>) -> f32 {
+    state
+        .recorder
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|handle| handle.level()))
+        .unwrap_or(0.0)
+}
+
+#[tauri::command]
+fn recording_elapsed(state: State<'_, AppState>) -> f32 {
+    state
+        .recorder
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|handle| handle.elapsed()))
+        .unwrap_or(0.0)
+}
+
+#[tauri::command]
+fn is_recording(state: State<'_, AppState>) -> bool {
+    state.recorder.lock().map(|slot| slot.is_some()).unwrap_or(false)
+}
+
+#[tauri::command]
+fn save_text(state: State<'_, AppState>, text: String) -> Result<String, String> {
+    let dir = state.data_dir.join("exports");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("err/disk: {e}"))?;
+    let path = dir.join(format!("vox-{}.txt", now_stamp()));
+    std::fs::write(&path, text).map_err(|e| format!("err/disk: {e}"))?;
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+fn open_path(app: AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let models_dir = data_dir.join("models");
+            std::fs::create_dir_all(&models_dir)?;
+            std::fs::create_dir_all(data_dir.join("recordings"))?;
+            std::fs::create_dir_all(data_dir.join("exports"))?;
+
+            let mut loaded = settings::load(&data_dir);
+            if catalog::find(&loaded.pack).is_none() {
+                loaded.pack = catalog::RECOMMENDED.to_string();
+                loaded.lang = "en".to_string();
+                let _ = settings::save(&data_dir, &loaded);
+            }
+
+            let (jobs, queue) = mpsc::channel::<Job>();
+            worker::spawn(models_dir, queue);
+
+            app.manage(AppState {
+                data_dir,
+                settings: Mutex::new(loaded),
+                recorder: Mutex::new(None),
+                jobs,
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            get_settings,
+            save_settings,
+            catalog,
+            download_pack,
+            download_components,
+            delete_pack,
+            start_recording,
+            stop_recording,
+            cancel_recording,
+            recording_level,
+            recording_elapsed,
+            is_recording,
+            save_text,
+            open_path
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Vox");
+}
