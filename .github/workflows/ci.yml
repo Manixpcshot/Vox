@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  issues: write
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -56,3 +60,14 @@ jobs:
               done
           fi
           exit "$status"
+
+      - name: report cargo failure
+        if: failure()
+        working-directory: src-tauri
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          { echo "cargo check failed on ${{ github.sha }}"; echo '```'; tail -c 12000 cargo-check.log; echo '```'; } > ../ci-failure.md
+          gh issue create --title "ci: cargo check failed" --body-file ../ci-failure.md
