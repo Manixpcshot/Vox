@@ -82,14 +82,14 @@ jobs:
             echo
             echo "### Install"
             echo
-            printf 'Download \`Vox_%s_x64-setup.exe\` below and run it.\n' "${version}"
+            printf 'Download `Vox_%s_x64-setup.exe` below and run it.\n' "${version}"
             echo "Windows may warn about an unsigned installer — choose **More info → Run anyway**."
             echo "After that Vox updates itself from this page, with these notes shown in Settings → Updates."
             echo
             echo "- Windows 10/11 x64, WebView2"
             echo "- Everything runs on the device: no audio, no text, no telemetry leaves your machine."
             echo "- Language packs come from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) (GPL-3.0)."
-            echo "- Read \`agent.md\` (attached) for build, release and update rules."
+            echo '- Read `agent.md` (attached) for build, release and update rules.'
           } > notes.md
           {
             echo "body<<VOX_NOTES_EOF"
