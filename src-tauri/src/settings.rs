@@ -29,6 +29,8 @@ pub struct Settings {
     pub hotkey: String,
     /// Type the transcript into the window that had focus when dictation started.
     pub auto_paste: bool,
+    /// False only until the welcome flow has been completed once.
+    pub onboarded: bool,
 }
 
 /// Shortcut used until the user picks their own.
@@ -55,6 +57,7 @@ impl Default for Settings {
             auto_update: true,
             hotkey: default_hotkey(),
             auto_paste: true,
+            onboarded: false,
         }
     }
 }
@@ -65,6 +68,10 @@ pub fn load(data_dir: &Path) -> Settings {
         return Settings::default();
     };
     let mut settings: Settings = serde_json::from_str(&raw).unwrap_or_default();
+    // Anyone who already has a settings file is not a first-time user.
+    if !raw.contains("\"onboarded\"") {
+        settings.onboarded = true;
+    }
     if settings.beam == 0 {
         settings.beam = 4;
     }

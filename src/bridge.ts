@@ -13,6 +13,7 @@ export type Settings = {
   autoUpdate: boolean;
   hotkey: string;
   autoPaste: boolean;
+  onboarded: boolean;
 };
 
 export type Pack = {
@@ -88,4 +89,6 @@ export const api = {
   saveText: (text: string) => invoke<string>("save_text", { text }),
   quickState: () => invoke<QuickState>("quick_state"),
   quickDictate: () => invoke<void>("quick_dictate"),
+  setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),
+  autostartEnabled: () => invoke<boolean>("autostart_enabled"),
 };

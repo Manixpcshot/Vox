@@ -20,6 +20,30 @@ mod imp {
         fn SHChangeNotify(event: i32, flags: u32, item1: *const c_void, item2: *const c_void);
     }
 
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWCP_ROUND: u32 = 2;
+
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(hwnd: *mut c_void, attr: u32, value: *const c_void, size: u32) -> i32;
+    }
+
+    /// Undecorated windows lose the Windows 11 rounded corners: ask DWM for them.
+    pub fn round_corners(hwnd: isize) {
+        if hwnd == 0 {
+            return;
+        }
+        let preference: u32 = DWMWCP_ROUND;
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd as *mut c_void,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &preference as *const u32 as *const c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
+
     /// Drop cached shell icons, then re-read this executable's own icon.
     pub fn refresh_icon_cache() {
         unsafe {
@@ -43,7 +67,10 @@ mod imp {
 }
 
 #[cfg(target_os = "windows")]
-pub use imp::refresh_icon_cache;
+pub use imp::{refresh_icon_cache, round_corners};
 
 #[cfg(not(target_os = "windows"))]
 pub fn refresh_icon_cache() {}
+
+#[cfg(not(target_os = "windows"))]
+pub fn round_corners(_hwnd: isize) {}
