@@ -342,6 +342,16 @@ async fn stop_recording(app: AppHandle, state: State<'_, AppState>) -> Result<Tr
     // Spoken punctuation + personal dictionary, same as quick dictation.
     transcript.text = text::apply(&transcript.text, &settings);
 
+    // History off: fall back to the plain recordings folder so `keepAudio` still works.
+    if !settings.history {
+        if let Some(pcm) = audio_copy.as_deref() {
+            let path = state.recordings_dir().join(format!("vox-{}.wav", now_stamp()));
+            if let Err(e) = audio::write_wav(&path, pcm, audio::TARGET_RATE) {
+                eprintln!("[vox] could not save the recording: {e}");
+            }
+        }
+    }
+
     if settings.history && !transcript.text.trim().is_empty() {
         let entry = history::Entry {
             id: history::new_id(),
