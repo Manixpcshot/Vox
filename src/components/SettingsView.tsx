@@ -7,6 +7,7 @@ import { formatBytes, relativeTime } from "../time";
 import type { UpdaterInfo } from "../updater";
 import { Icon, type IconName } from "./Icons";
 import HotkeyField from "./HotkeyField";
+import ReleaseNotes from "./ReleaseNotes";
 import Motif from "./Motif";
 
 type Props = {
@@ -18,9 +19,10 @@ type Props = {
   onCheckUpdate: () => Promise<void>;
   onInstallUpdate: () => Promise<void>;
   notify: (msg: string, error?: boolean) => void;
+  initialSection?: Section;
 };
 
-type Section = "general" | "appearance" | "audio" | "dictation" | "recognition" | "updates" | "about";
+export type Section = "general" | "appearance" | "audio" | "dictation" | "recognition" | "updates" | "about";
 
 const SECTIONS: { id: Section; label: TKey; icon: IconName }[] = [
   { id: "general", label: "set.section.general", icon: "sliders" },
@@ -44,17 +46,21 @@ export default function SettingsView({
   onCheckUpdate,
   onInstallUpdate,
   notify,
+  initialSection,
 }: Props) {
-  const [section, setSection] = useState<Section>("general");
+  const [section, setSection] = useState<Section>(initialSection ?? "general");
   const [checking, setChecking] = useState(false);
   const [devices, setDevices] = useState<Inputs | null>(null);
   const [testing, setTesting] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
-  const [showNotes, setShowNotes] = useState(false);
   const [autostart, setAutostart] = useState(false);
   const [rules, setRules] = useState<ReplaceRule[]>(settings.dictionary ?? []);
   const testTimer = useRef<number | undefined>(undefined);
   const t = (key: TKey, vars?: Record<string, string>) => translate(lang, key, vars);
+
+  useEffect(() => {
+    if (initialSection) setSection(initialSection);
+  }, [initialSection]);
 
   useEffect(() => {
     api
@@ -603,31 +609,45 @@ export default function SettingsView({
                 </div>
               </div>
 
+              {(canInstall || downloading) && (
+                <div className="update-card">
+                  <div className="update-head">
+                    <span className="update-pill">{t("update.whatsNew")}</span>
+                    <span className="update-versions">
+                      <span className="mono muted">v{info?.version ?? "—"}</span>
+                      <Icon name="arrowRight" size={12} />
+                      <b>v{updater.version ?? "—"}</b>
+                    </span>
+                    <span className="spacer" />
+                    {updater.date && (
+                      <span className="update-date">
+                        {t("update.released", { when: relativeTime(lang, Date.parse(updater.date)) })}
+                      </span>
+                    )}
+                    {updater.total > 0 && <span className="update-size">{formatBytes(updater.total)}</span>}
+                  </div>
+
+                  {downloading && (
+                    <div className="bar" style={{ marginTop: 10 }}>
+                      <i style={{ width: `${Math.max(3, Math.round(updater.pct * 100))}%` }} />
+                    </div>
+                  )}
+
+                  {updater.notes ? (
+                    <ReleaseNotes text={updater.notes} lang={lang} />
+                  ) : (
+                    <p className="relnotes-text">{t("update.noNotes")}</p>
+                  )}
+                </div>
+              )}
+
               <div className="row" style={{ paddingBlock: 10 }}>
                 <div className={`upd-state ${updateState.tone}`}>
                   <i />
                   <span>{updateState.text}</span>
                 </div>
                 <span className="spacer" />
-                {updater.status === "available" && updater.notes && (
-                  <button className="btn ghost" onClick={() => setShowNotes((v) => !v)}>
-                    <Icon name="file" size={13} />
-                    {showNotes ? t("settings.updHideNotes") : t("settings.updNotes")}
-                  </button>
-                )}
               </div>
-
-              {downloading && (
-                <div className="bar" style={{ marginBottom: 10 }}>
-                  <i style={{ width: `${Math.max(3, Math.round(updater.pct * 100))}%` }} />
-                </div>
-              )}
-
-              {showNotes && updater.notes && (
-                <div className="notes" dir="ltr">
-                  {updater.notes}
-                </div>
-              )}
 
               {updater.status === "error" && updater.error && (
                 <div className="notes err" dir="ltr">

@@ -14,6 +14,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # full history: the release notes are generated from the commits since the last tag
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -59,6 +62,43 @@ jobs:
           fi
           echo "signing key ready (${#signing_key} chars)"
 
+      - name: Compose release notes
+        id: notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          prev="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
+          echo "previous tag: ${prev:-none}"
+          {
+            echo "### What's new in v${version}"
+            echo
+            if [ -n "${prev}" ]; then
+              git log "${prev}..HEAD" --no-merges --pretty=format:"- %s" | grep -v '^- release: v' || true
+            else
+              git log --no-merges --pretty=format:"- %s" -n 40 || true
+            fi
+            echo
+            echo
+            echo "### Install"
+            echo
+            printf 'Download \`Vox_%s_x64-setup.exe\` below and run it.\n' "${version}"
+            echo "Windows may warn about an unsigned installer — choose **More info → Run anyway**."
+            echo "After that Vox updates itself from this page, with these notes shown in Settings → Updates."
+            echo
+            echo "- Windows 10/11 x64, WebView2"
+            echo "- Everything runs on the device: no audio, no text, no telemetry leaves your machine."
+            echo "- Language packs come from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) (GPL-3.0)."
+            echo "- Read \`agent.md\` (attached) for build, release and update rules."
+          } > notes.md
+          {
+            echo "body<<VOX_NOTES_EOF"
+            cat notes.md
+            echo "VOX_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "----- notes.md -----"
+          cat notes.md
+
       - name: Build and publish
         uses: tauri-apps/tauri-action@v0
         env:
@@ -66,24 +106,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: Vox v__VERSION__
-          releaseBody: |
-            **Vox v__VERSION__** — offline speech to text for Windows, powered by
-            [TinyASR](https://github.com/dkaraush/tinyasr) (Telegram's speech model).
-
-            ### Install
-            1. Download `Vox___VERSION___x64-setup.exe` below.
-            2. Run it — Windows may warn about an unsigned installer, choose **More info → Run anyway**.
-            3. Open Vox → **Models** → download the *English + Persian* pack (30 MB) and the core components.
-
-            Once installed, Vox updates itself from this page: new releases show up as a banner
-            inside the app (signed with the updater key in `src-tauri/tauri.conf.json`).
-
-            ### Notes
-            - Windows 10/11 x64, WebView2 (preinstalled on Windows 11, installed by the setup on 10).
-            - Everything runs on the device. No audio, no text, no telemetry leaves your machine.
-            - Language packs are downloaded on demand from
-              [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) — GPL-3.0.
-            - Read `agent.md` (attached below) for the project's build, release and update rules.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true

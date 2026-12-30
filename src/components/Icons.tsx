@@ -55,6 +55,8 @@ const shapes = {
   ),
   power: <path d="M12 3.5v7.2M6.8 6.6a8 8 0 1 0 10.4 0" />,
   arrowDown: <path d="M12 4v13m0 0 5-5m-5 5-5-5" />,
+  arrowUp: <path d="M12 20V7m0 0 5 5m-5-5-5 5" />,
+  arrowRight: <path d="M4 12h13m0 0-5-5m5 5-5 5" />,
   layers: (
     <>
       <path d="M12 3.6 20.4 8 12 12.4 3.6 8 12 3.6z" />
