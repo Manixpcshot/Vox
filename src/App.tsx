@@ -10,7 +10,7 @@ import Background from "./components/Background";
 import { Icon, type IconName } from "./components/Icons";
 import Dictate from "./components/Dictate";
 import Models from "./components/Models";
-import SettingsView from "./components/SettingsView";
+import SettingsView, { type Section as SettingsSection } from "./components/SettingsView";
 import Onboarding from "./components/Onboarding";
 import WindowControls from "./components/WindowControls";
 
@@ -43,6 +43,7 @@ export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [tab, setTab] = useState<Tab>("dictate");
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   const [toast, setToast] = useState<{ id: number; msg: string; error: boolean } | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [ready, setReady] = useState(false);
@@ -198,6 +199,7 @@ export default function App() {
               className="header-tag"
               onClick={() => {
                 setDismissed(false);
+                setSettingsSection("updates");
                 setTab("settings");
               }}
               title={t("update.available", { v: updater.version })}
@@ -234,8 +236,15 @@ export default function App() {
                       <Icon name="download" size={15} />
                       {t("update.install")}
                     </button>
-                    <button className="btn ghost" onClick={() => setDismissed(true)}>
-                      {t("update.later")}
+                    <button
+                      className="btn ghost"
+                      onClick={() => {
+                        setDismissed(true);
+                        setSettingsSection("updates");
+                        setTab("settings");
+                      }}
+                    >
+                      {t("update.whatsNew")}
                     </button>
                   </>
                 )}
@@ -273,6 +282,7 @@ export default function App() {
               onCheckUpdate={manualCheck}
               onInstallUpdate={installNow}
               notify={notify}
+              initialSection={settingsSection}
             />
           )}
         </main>

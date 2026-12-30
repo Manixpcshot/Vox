@@ -181,6 +181,15 @@ const en = {
   "settings.source": "Source code",
   "settings.saved": "Saved",
 
+  "update.whatsNew": "What's new",
+  "update.released": "released {when}",
+  "update.noNotes": "This release did not ship a change list.",
+  "update.showMore": "Show all",
+  "update.showLess": "Show less",
+  "update.tagNew": "NEW",
+  "update.tagFix": "FIX",
+  "update.tagFast": "FAST",
+
   "update.available": "Version {v} is available",
   "update.install": "Install & restart",
   "update.downloading": "Downloading update…",
@@ -375,6 +384,15 @@ const fa: Record<keyof typeof en, string> = {
   "settings.folder": "باز کردن پوشهٔ داده",
   "settings.source": "کد منبع",
   "settings.saved": "ذخیره شد",
+
+  "update.whatsNew": "تازه‌های این نسخه",
+  "update.released": "منتشر شده {when}",
+  "update.noNotes": "این نسخه فهرست تغییرات ندارد.",
+  "update.showMore": "نمایش همه",
+  "update.showLess": "کمتر",
+  "update.tagNew": "جدید",
+  "update.tagFix": "اصلاح",
+  "update.tagFast": "سریع",
 
   "update.available": "نسخهٔ {v} موجود است",
   "update.install": "نصب و شروع مجدد",

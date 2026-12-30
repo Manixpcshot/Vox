@@ -1,6 +1,6 @@
 [package]
 name = "vox"
-version = "0.8.0"
+version = "0.9.1"
 description = "Vox — offline speech to text powered by TinyASR"
 authors = ["Manixpcshot"]
 license = "GPL-3.0-or-later"

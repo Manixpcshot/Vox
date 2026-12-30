@@ -63,6 +63,7 @@ src/                      frontend (React + TS)
   components/Motif.tsx    one SVG pattern per theme, drawn behind the glass
   overlay.tsx + overlay.html   the floating dictation pill (second Vite entry)
   updater.ts              update state machine (check → available → download → install)
+  components/ReleaseNotes.tsx   release body → small article with NEW/FIX/FAST badges
   time.ts                 relative timestamps + byte formatting for the settings page
   bridge.ts               typed wrappers over every Tauri command
   i18n.ts                 en + fa dictionaries, pack labels, language names
@@ -124,6 +125,16 @@ Quick dictation invariants:
   returns an error — the settings page then rolls back and shows why.
 - Closing the main window hides it instead of exiting (tray has Quit). Watchdog stops a forgotten
   recording after ~90 s.
+
+Release notes:
+
+- `release.yml` composes the release body **before** the build (`fetched-depth: 0`, `git log
+  prev..HEAD`), hands it to tauri-action, which writes it into `latest.json` as `notes`. Never put the
+  changelog in a static template again — it is generated per tag.
+- The app renders that body with `components/ReleaseNotes.tsx` (markdown-lite: sections, bullets,
+  `code`, bold) and maps commit prefixes to badges: `feat:` → NEW, `fix:` → FIX, `perf:` → FAST.
+  Long notes clamp with a fade + "Show all". The header update tag and the banner's "What's new"
+  button both deep-link to Settings → Updates (`initialSection`).
 
 Themes:
 
