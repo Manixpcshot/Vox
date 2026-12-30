@@ -141,6 +141,8 @@ struct QuickReport {
     hotkey: String,
     mode: String,
     auto_stop: bool,
+    live: bool,
+    live_idle: u32,
 }
 
 #[tauri::command]
@@ -165,6 +167,8 @@ fn quick_state(state: State<'_, AppState>) -> QuickReport {
         hotkey: settings.hotkey,
         mode: settings.dictation,
         auto_stop: settings.auto_stop,
+        live: settings.live,
+        live_idle: settings.live_idle,
     }
 }
 

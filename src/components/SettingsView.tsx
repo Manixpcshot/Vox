@@ -22,9 +22,20 @@ type Props = {
   initialSection?: Section;
 };
 
-export type Section = "general" | "appearance" | "audio" | "dictation" | "recognition" | "updates" | "about";
+export type Section =
+  | "live"
+  | "general"
+  | "appearance"
+  | "audio"
+  | "dictation"
+  | "recognition"
+  | "updates"
+  | "about";
 
 const SECTIONS: { id: Section; label: TKey; icon: IconName }[] = [
+  // Live sits first: it changes what the shortcut does, so it is the first thing
+  // people should see about dictation.
+  { id: "live", label: "set.section.live", icon: "wave" },
   { id: "general", label: "set.section.general", icon: "sliders" },
   { id: "appearance", label: "set.section.appearance", icon: "sparkles" },
   { id: "audio", label: "set.section.audio", icon: "mic" },
@@ -217,6 +228,97 @@ export default function SettingsView({
         </aside>
 
         <div className="settings-panels" key={section}>
+          {section === "live" && (
+            <>
+              <div className="glass panel">
+                <div className="live-head">
+                  <span className="live-badge">
+                    <i />
+                    LIVE
+                  </span>
+                  <div className="row-label">
+                    <b>{t("settings.live")}</b>
+                    <small>{t("settings.liveHint")}</small>
+                  </div>
+                  <button
+                    className={`switch ${settings.live ? "on" : ""}`}
+                    onClick={() =>
+                      save(settings.live ? { live: false } : { live: true, dictation: "toggle" })
+                    }
+                    aria-label={t("settings.live")}
+                  />
+                </div>
+
+                <div className="row">
+                  <div className="row-label">
+                    <b>{t("settings.liveType")}</b>
+                    <small>{t("settings.liveTypeHint")}</small>
+                  </div>
+                  <button
+                    className={`switch ${settings.liveType ? "on" : ""}`}
+                    onClick={() => save({ liveType: !settings.liveType })}
+                    aria-label={t("settings.liveType")}
+                  />
+                </div>
+
+                <div className="row">
+                  <div className="row-label">
+                    <b>{t("settings.livePause", { ms: (settings.livePause / 1000).toFixed(2) })}</b>
+                    <small>{t("settings.livePauseHint")}</small>
+                  </div>
+                  <input
+                    className="range"
+                    type="range"
+                    min={250}
+                    max={2000}
+                    step={50}
+                    value={settings.livePause}
+                    onChange={(e) => save({ livePause: Number(e.target.value) })}
+                  />
+                  <span className="range-val">{(settings.livePause / 1000).toFixed(2)}s</span>
+                </div>
+
+                <div className="row">
+                  <div className="row-label">
+                    <b>{t("settings.liveIdle", { n: String(settings.liveIdle) })}</b>
+                    <small>{t("settings.liveIdleHint")}</small>
+                  </div>
+                  <input
+                    className="range"
+                    type="range"
+                    min={5}
+                    max={120}
+                    step={5}
+                    value={settings.liveIdle}
+                    onChange={(e) => save({ liveIdle: Number(e.target.value) })}
+                  />
+                  <span className="range-val">{settings.liveIdle}s</span>
+                </div>
+
+                <div className="row">
+                  <div className="row-label">
+                    <b>{t("settings.liveTry")}</b>
+                    <small>{t("settings.liveTryHint")}</small>
+                  </div>
+                  <button
+                    className="btn primary"
+                    onClick={() => api.quickDictate().catch(() => notify(t("error.generic"), true))}
+                  >
+                    <Icon name="mic" size={14} />
+                    {t("settings.liveTry")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="glass panel live-note">
+                <div className="row-label">
+                  <b>{t("settings.liveTranslate")}</b>
+                  <small>{t("settings.liveTranslateHint")}</small>
+                </div>
+              </div>
+            </>
+          )}
+
           {section === "general" && (
             <>
               <div className="glass panel">
@@ -396,7 +498,7 @@ export default function SettingsView({
               <div className="row">
                 <div className="row-label">
                   <b>{t("settings.dictMode")}</b>
-                  <small>{t("settings.autoPasteHint")}</small>
+                  <small>{settings.live ? t("settings.liveHoldOff") : t("settings.autoPasteHint")}</small>
                 </div>
                 <div className="seg">
                   <button
@@ -407,7 +509,7 @@ export default function SettingsView({
                   </button>
                   <button
                     className={settings.dictation === "hold" ? "active" : ""}
-                    onClick={() => save({ dictation: "hold" })}
+                    onClick={() => save({ dictation: "hold", live: false })}
                   >
                     {t("settings.modeHold")}
                   </button>

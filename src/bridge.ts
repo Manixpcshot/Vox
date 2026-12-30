@@ -24,6 +24,10 @@ export type Settings = {
   dictionary: ReplaceRule[];
   history: boolean;
   historyMax: number;
+  live: boolean;
+  livePause: number;
+  liveIdle: number;
+  liveType: boolean;
 };
 
 export type Pack = {

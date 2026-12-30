@@ -54,6 +54,10 @@ pub struct RecorderHandle {
     done: Receiver<Result<Vec<f32>, String>>,
     peak: Arc<AtomicU32>,
     started: Instant,
+    /// Live capture buffer, shared with the audio callback (device rate).
+    sink: Arc<Mutex<Vec<f32>>>,
+    /// Device sample rate, filled in once the stream is running.
+    rate: Arc<AtomicU32>,
 }
 
 impl RecorderHandle {
@@ -64,6 +68,18 @@ impl RecorderHandle {
 
     pub fn elapsed(&self) -> f32 {
         self.started.elapsed().as_secs_f32()
+    }
+
+    /// Everything captured since the last call, resampled to 16 kHz, while the
+    /// stream keeps running. This is what makes live dictation possible: the
+    /// recognizer can work on one phrase while the next one is being spoken.
+    pub fn drain(&self) -> Vec<f32> {
+        let raw = self
+            .sink
+            .lock()
+            .map(|mut buffer| std::mem::take(&mut *buffer))
+            .unwrap_or_default();
+        resample(&raw, self.rate.load(Ordering::Relaxed))
     }
 
     /// Stop the capture thread and take the recording, resampled to 16 kHz.
@@ -102,16 +118,27 @@ pub fn start(device: Option<String>, gain: f32) -> Result<RecorderHandle, String
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
     let peak = Arc::new(AtomicU32::new(0.0f32.to_bits()));
     let sink = Arc::new(Mutex::new(Vec::<f32>::new()));
+    let rate = Arc::new(AtomicU32::new(TARGET_RATE));
 
     let thread_sink = Arc::clone(&sink);
     let thread_peak = Arc::clone(&peak);
+    let thread_rate = Arc::clone(&rate);
     std::thread::Builder::new()
         .name("vox-capture".to_string())
-        .spawn(move || capture(device, gain, Some(thread_sink), thread_peak, ready_tx, stop_rx, Some(done_tx)))
+        .spawn(move || {
+            capture(device, gain, Some(thread_sink), thread_peak, thread_rate, ready_tx, stop_rx, Some(done_tx))
+        })
         .map_err(|e| format!("err/mic: {e}"))?;
 
     match ready_rx.recv_timeout(Duration::from_secs(6)) {
-        Ok(Ok(())) => Ok(RecorderHandle { stop: stop_tx, done: done_rx, peak, started: Instant::now() }),
+        Ok(Ok(())) => Ok(RecorderHandle {
+            stop: stop_tx,
+            done: done_rx,
+            peak,
+            started: Instant::now(),
+            sink,
+            rate,
+        }),
         Ok(Err(e)) => Err(e),
         Err(_) => Err("err/mic: device did not start".to_string()),
     }
@@ -125,7 +152,18 @@ pub fn start_monitor(device: Option<String>, gain: f32) -> Result<MonitorHandle,
 
     std::thread::Builder::new()
         .name("vox-monitor".to_string())
-        .spawn(move || capture(device, gain, None, thread_peak, ready_tx, stop_rx, None))
+        .spawn(move || {
+            capture(
+                device,
+                gain,
+                None,
+                thread_peak,
+                Arc::new(AtomicU32::new(TARGET_RATE)),
+                ready_tx,
+                stop_rx,
+                None,
+            )
+        })
         .map_err(|e| format!("err/mic: {e}"))?;
 
     match ready_rx.recv_timeout(Duration::from_secs(6)) {
@@ -140,6 +178,7 @@ fn capture(
     gain: f32,
     sink: Option<Arc<Mutex<Vec<f32>>>>,
     peak: Arc<AtomicU32>,
+    rate_cell: Arc<AtomicU32>,
     ready: Sender<Result<(), String>>,
     stop: Receiver<()>,
     done: Option<Sender<Result<Vec<f32>, String>>>,
@@ -158,6 +197,7 @@ fn capture(
     };
 
     let rate = supported.sample_rate().0;
+    rate_cell.store(rate, Ordering::Relaxed);
     let channels = supported.channels() as usize;
     let format = supported.sample_format();
     let config: cpal::StreamConfig = supported.into();

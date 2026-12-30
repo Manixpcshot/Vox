@@ -28,6 +28,7 @@ const en = {
   "history.disabled": "History is switched off in Settings → Recognition.",
   "history.sourceApp": "Recorded",
   "history.sourceHotkey": "Shortcut",
+  "history.sourceLive": "Live",
 
   "settings.history": "Keep history",
   "settings.historyHint": "Saves each transcript (and the clip, when enabled) to a folder you can browse.",
@@ -98,6 +99,26 @@ const en = {
   "win.maximize": "Maximize",
   "win.restore": "Restore",
   "win.close": "Close",
+
+  "set.section.live": "Live",
+
+  "settings.live": "Live mode",
+  "settings.liveHint": "Press the shortcut once and talk. Every phrase is written the moment you pause — no need to press it again until you stop.",
+  "settings.liveType": "Type each phrase",
+  "settings.liveTypeHint": "Send every recognised phrase straight into the app you are typing in.",
+  "settings.livePause": "Phrase break · {ms}s",
+  "settings.livePauseHint": "How long a silence closes a phrase. Shorter feels faster, longer keeps sentences together.",
+  "settings.liveIdle": "Stop after {n}s of silence",
+  "settings.liveIdleHint": "A live session closes itself when you stop talking, so it never records an empty room.",
+  "settings.liveTry": "Try it now",
+  "settings.liveTryHint": "Starts a live session; press the same shortcut again (or this button) to finish.",
+  "settings.liveTranslate": "Translation",
+  "settings.liveTranslateHint": "Live phrases are written in the language you speak. Translating them into another language needs a separate translation model — TinyASR only turns speech into text, it does not translate. A downloadable translation pack is the next step; until then, live text is per language pack.",
+  "settings.liveHoldOff": "Live mode is on, so press-once wins over hold-to-talk.",
+
+  "quick.live": "Live",
+  "quick.hintLive": "press {k} again to finish",
+  "quick.hintLiveIdle": "stops after {n}s of silence",
 
   "set.section.general": "General",
   "set.section.appearance": "Appearance",
@@ -266,6 +287,7 @@ const fa: Record<keyof typeof en, string> = {
   "history.disabled": "تاریخچه در تنظیمات ← تشخیص گفتار خاموش است.",
   "history.sourceApp": "ضبط‌شده",
   "history.sourceHotkey": "شورت‌کات",
+  "history.sourceLive": "زنده",
 
   "settings.history": "نگه‌داشتن تاریخچه",
   "settings.historyHint": "هر متن (و در صورت فعال بودن، فایل صوتی) در پوشه‌ای قابل مرور ذخیره می‌شود.",
@@ -336,6 +358,26 @@ const fa: Record<keyof typeof en, string> = {
   "win.maximize": "بزرگ‌کردن",
   "win.restore": "بازگرداندن",
   "win.close": "بستن",
+
+  "set.section.live": "زنده",
+
+  "settings.live": "حالت زنده",
+  "settings.liveHint": "یک بار شورتکات را بزن و حرف بزن. هر جمله همان لحظه که مکث می‌کنی نوشته می‌شود — تا وقتی خودت تمامش نکنی لازم نیست دوباره بزنی.",
+  "settings.liveType": "تایپ هر جمله",
+  "settings.liveTypeHint": "هر جملهٔ تشخیص‌داده‌شده مستقیم در همان برنامه‌ای که تایپ می‌کنی نوشته شود.",
+  "settings.livePause": "مرز جمله · {ms} ثانیه",
+  "settings.livePauseHint": "چقدر سکوت یک جمله را تمام کند. کوتاه‌تر تندتر حس می‌شود، بلندتر جمله‌ها را به هم می‌چسباند.",
+  "settings.liveIdle": "توقف بعد از {n} ثانیه سکوت",
+  "settings.liveIdleHint": "جلسهٔ زنده وقتی حرف نمی‌زنی خودش بسته می‌شود تا جای خالی ضبط نشود.",
+  "settings.liveTry": "همین حالا امتحان کن",
+  "settings.liveTryHint": "یک جلسهٔ زنده شروع می‌کند؛ برای تمام کردن دوباره همان شورتکات (یا این دکمه) را بزن.",
+  "settings.liveTranslate": "ترجمه",
+  "settings.liveTranslateHint": "متن زنده به همان زبانی نوشته می‌شود که حرف می‌زنی. ترجمه به زبان دیگر به مدل ترجمهٔ جداگانه نیاز دارد — TinyASR فقط گفتار را به متن تبدیل می‌کند و ترجمه نمی‌کند. بستهٔ ترجمهٔ قابل‌دانلود قدم بعدی است؛ تا آن موقع متن زنده بر اساس بستهٔ زبانی است.",
+  "settings.liveHoldOff": "حالت زنده روشن است، پس «یک بار فشردن» بر «نگه‌داشتن کلید» اولویت دارد.",
+
+  "quick.live": "زنده",
+  "quick.hintLive": "برای پایان دوباره {k} را بزن",
+  "quick.hintLiveIdle": "با {n} ثانیه سکوت تمام می‌شود",
 
   "set.section.general": "عمومی",
   "set.section.appearance": "ظاهر",

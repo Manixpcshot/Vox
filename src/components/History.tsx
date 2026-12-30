@@ -162,7 +162,11 @@ export default function History({ lang, settings, info, notify }: Props) {
           <article className="glass history-card" key={entry.id}>
             <div className="history-meta">
               <span className={`history-source ${entry.source}`}>
-                {entry.source === "hotkey" ? t("history.sourceHotkey") : t("history.sourceApp")}
+                {entry.source === "hotkey"
+                  ? t("history.sourceHotkey")
+                  : entry.source === "live"
+                    ? t("history.sourceLive")
+                    : t("history.sourceApp")}
               </span>
               <span>{relativeTime(lang, entry.createdAt)}</span>
               <span className="history-dot">·</span>
