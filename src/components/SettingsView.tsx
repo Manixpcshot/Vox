@@ -564,6 +564,16 @@ export default function SettingsView({
               </div>
               <div className="row">
                 <div className="row-label">
+                  <b>{t("settings.replayTour")}</b>
+                  <small>{t("ob.welcome.sub")}</small>
+                </div>
+                <button className="btn" onClick={() => save({ onboarded: false })}>
+                  <Icon name="sparkles" size={14} />
+                  {t("settings.replayTour")}
+                </button>
+              </div>
+              <div className="row">
+                <div className="row-label">
                   <b>{t("settings.source")}</b>
                   <small>Vox · TinyASR (Telegram) · GPL-3.0</small>
                 </div>
