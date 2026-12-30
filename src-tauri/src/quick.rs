@@ -25,6 +25,9 @@ const MAX_SECONDS: f32 = 90.0;
 const MIN_SECONDS: f32 = 0.35;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// Set while a clip is being transcribed and pasted, so a second press can't
+/// start an overlapping cycle.
+static BUSY: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,15 +80,31 @@ fn set_state(app: &AppHandle, name: &str, text: &str, error: Option<String>) {
 }
 
 /// Register `spec` as the dictation shortcut (`""` disables it).
+///
+/// Windows refuses combinations another app already reserved; in that case the
+/// previous shortcut is put back so the user is never left without one.
 pub fn set_hotkey(app: &AppHandle, spec: &str) -> Result<(), String> {
     let shortcuts = app.global_shortcut();
-    let _ = shortcuts.unregister_all();
     let spec = spec.trim();
+    let previous = app
+        .try_state::<AppState>()
+        .and_then(|state| state.settings().ok())
+        .map(|settings| settings.hotkey)
+        .unwrap_or_default();
+
     if spec.is_empty() {
+        let _ = shortcuts.unregister_all();
         return Ok(());
     }
     let shortcut: Shortcut = spec.parse().map_err(|e| format!("err/hotkey: {e}"))?;
-    shortcuts.register(shortcut).map_err(|e| format!("err/hotkey: {e}"))
+    let _ = shortcuts.unregister_all();
+    if let Err(e) = shortcuts.register(shortcut) {
+        if let Ok(fallback) = previous.parse::<Shortcut>() {
+            let _ = shortcuts.register(fallback);
+        }
+        return Err(format!("err/hotkey: {e}"));
+    }
+    Ok(())
 }
 
 /// Called by the plugin whenever the dictation shortcut is pressed.
@@ -102,6 +121,9 @@ pub fn toggle(app: AppHandle) {
 }
 
 fn begin(app: AppHandle) {
+    if BUSY.load(Ordering::SeqCst) {
+        return;
+    }
     let state = match app.try_state::<AppState>() {
         Some(state) => state,
         None => return,
@@ -150,6 +172,14 @@ fn begin(app: AppHandle) {
 }
 
 fn finish(app: AppHandle) {
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    finish_inner(app);
+    BUSY.store(false, Ordering::SeqCst);
+}
+
+fn finish_inner(app: AppHandle) {
     let state = match app.try_state::<AppState>() {
         Some(state) => state,
         None => return,
