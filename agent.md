@@ -97,6 +97,21 @@ Window & first run:
   → model → shortcut/startup → ready. `settings::load` marks an existing `settings.json` **without**
   the field as onboarded, so upgrades never see it again.
 
+Dictation invariants:
+
+- Two shortcut behaviours share one state machine: `toggle` (press/press) and `hold`
+  (press = start, release = finish). `on_hotkey(pressed)` reads the mode from settings on every edge,
+  so switching modes needs no re-registration.
+- `watch()` polls the live peak level every 90 ms. Above `VOICE_FLOOR` (1.2 %) counts as speech; once
+  the speaker has been quiet for `silence_ms` (300–4000 ms) the take ends by itself, and 90 s is the
+  hard cap either way. If the floor is never crossed the take simply keeps going — auto-stop must
+  never eat a quiet microphone.
+- **Every transcript** — in-app and hotkey — goes through `text::apply()`: spoken punctuation
+  (`comma`/`period`/`new line`, `ویرگول`/`نقطه`/`خط جدید`), then the personal dictionary, then
+  whitespace tidying. Never format text in the frontend, or the two paths drift apart.
+- Ambiguous words only fire at the end of a take (`نقطه` is also "point"); the whole feature has a
+  switch, and the dictionary is capped at 200 rules of 64 chars.
+
 Quick dictation invariants:
 
 - The whole cycle lives in Rust (`quick.rs`), so it keeps working with the window minimised or

@@ -17,12 +17,17 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::audio;
 use crate::paste;
+use crate::shell;
+use crate::text;
 use crate::worker::Job;
+use crate::settings::Settings;
 use crate::AppState;
 
 /// Stop by itself instead of recording forever if the shortcut is forgotten.
 const MAX_SECONDS: f32 = 90.0;
 const MIN_SECONDS: f32 = 0.35;
+/// Peak above which we call the input "voice" for the auto-stop watcher.
+const VOICE_FLOOR: f32 = 0.012;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// Set while a clip is being transcribed and pasted, so a second press can't
@@ -107,9 +112,31 @@ pub fn set_hotkey(app: &AppHandle, spec: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Called by the plugin whenever the dictation shortcut is pressed.
-pub fn on_pressed(app: &AppHandle) {
-    toggle(app.clone());
+/// Called by the plugin for both edges of the shortcut.
+///
+/// In `toggle` mode the press flips recording on/off; in `hold` mode the press
+/// starts a take and the release finishes it, so talking feels like a walkie-talkie.
+pub fn on_hotkey(app: &AppHandle, pressed: bool) {
+    let hold = app
+        .try_state::<AppState>()
+        .and_then(|state| state.settings().ok())
+        .map(|settings| settings.dictation == "hold")
+        .unwrap_or(false);
+
+    if !hold {
+        if pressed {
+            toggle(app.clone());
+        }
+        return;
+    }
+
+    if pressed && !is_active() {
+        let app = app.clone();
+        std::thread::spawn(move || begin(app));
+    } else if !pressed && is_active() {
+        let app = app.clone();
+        std::thread::spawn(move || finish(app));
+    }
 }
 
 pub fn toggle(app: AppHandle) {
@@ -160,13 +187,49 @@ fn begin(app: AppHandle) {
     ACTIVE.store(true, Ordering::SeqCst);
     set_state(&app, "recording", "", None);
     show_overlay(&app, true);
+    if settings.cues {
+        shell::beep(false);
+    }
+    watch(&app);
+}
 
-    // Watchdog: never leave the microphone open forever.
-    let watchdog = app.clone();
+/// Watches a live take: ends it after a pause in speech, or at the hard cap.
+fn watch(app: &AppHandle) {
+    let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(MAX_SECONDS as u64 + 2));
-        if is_active() {
-            finish(watchdog);
+        let started = std::time::Instant::now();
+        let mut last_voice: Option<std::time::Instant> = None;
+        loop {
+            std::thread::sleep(Duration::from_millis(90));
+            if !is_active() {
+                return;
+            }
+            let Some(state) = app.try_state::<AppState>() else {
+                return;
+            };
+            let level = state
+                .recorder
+                .lock()
+                .ok()
+                .and_then(|slot| slot.as_ref().map(|handle| handle.level()))
+                .unwrap_or(0.0);
+            let settings: Settings = state.settings().unwrap_or_default();
+            drop(state);
+
+            if level > VOICE_FLOOR {
+                last_voice = Some(std::time::Instant::now());
+            }
+            let quiet_for = last_voice.map(|at| at.elapsed());
+            let pause = Duration::from_millis(settings.silence_ms as u64);
+
+            if settings.auto_stop && quiet_for.map(|quiet| quiet > pause).unwrap_or(false) {
+                finish(app.clone());
+                return;
+            }
+            if started.elapsed().as_secs_f32() > MAX_SECONDS {
+                finish(app.clone());
+                return;
+            }
         }
     });
 }
@@ -196,6 +259,9 @@ fn finish_inner(app: AppHandle) {
     ACTIVE.store(false, Ordering::SeqCst);
     let elapsed = handle.elapsed();
     set_state(&app, "thinking", "", None);
+    if state.settings().map(|settings| settings.cues).unwrap_or(false) {
+        shell::beep(true);
+    }
 
     let pcm = match handle.finish() {
         Ok(pcm) => pcm,
@@ -248,7 +314,7 @@ fn finish_inner(app: AppHandle) {
         }
     };
 
-    let text = transcript.text.trim().to_string();
+    let text = text::apply(&transcript.text, &settings);
     if text.is_empty() {
         set_state(&app, "empty", "", None);
         hide_soon(&app, 900);

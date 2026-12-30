@@ -6,6 +6,7 @@ mod paste;
 mod quick;
 mod settings;
 mod shell;
+mod text;
 mod worker;
 
 use std::path::PathBuf;
@@ -321,8 +322,8 @@ async fn stop_recording(app: AppHandle, state: State<'_, AppState>) -> Result<Tr
         .jobs
         .send(Job {
             app,
-            pack: settings.pack,
-            lang: settings.lang,
+            pack: settings.pack.clone(),
+            lang: settings.lang.clone(),
             beam: settings.beam,
             threads: settings.threads,
             pcm,
@@ -330,7 +331,10 @@ async fn stop_recording(app: AppHandle, state: State<'_, AppState>) -> Result<Tr
         })
         .map_err(|_| "err/worker".to_string())?;
 
-    answer.await.map_err(|_| "err/worker".to_string())?
+    let mut transcript = answer.await.map_err(|_| "err/worker".to_string())??;
+    // Spoken punctuation + personal dictionary, same as quick dictation.
+    transcript.text = text::apply(&transcript.text, &settings);
+    Ok(transcript)
 }
 
 #[tauri::command]
@@ -453,9 +457,8 @@ pub fn run() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
-                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
-                        quick::on_pressed(app);
-                    }
+                    let pressed = event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed;
+                    quick::on_hotkey(app, pressed);
                 })
                 .build(),
         )

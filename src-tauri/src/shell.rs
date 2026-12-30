@@ -23,6 +23,16 @@ mod imp {
     const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
     const DWMWCP_ROUND: u32 = 2;
 
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBeep(kind: u32);
+    }
+
+    /// A soft system chime: `true` when a take ends, `false` when it starts.
+    pub fn beep(done: bool) {
+        unsafe { MessageBeep(if done { 0x0000_0040 } else { 0x0000_0000 }) }
+    }
+
     #[link(name = "dwmapi")]
     extern "system" {
         fn DwmSetWindowAttribute(hwnd: *mut c_void, attr: u32, value: *const c_void, size: u32) -> i32;
@@ -67,10 +77,13 @@ mod imp {
 }
 
 #[cfg(target_os = "windows")]
-pub use imp::{refresh_icon_cache, round_corners};
+pub use imp::{beep, refresh_icon_cache, round_corners};
 
 #[cfg(not(target_os = "windows"))]
 pub fn refresh_icon_cache() {}
+
+#[cfg(not(target_os = "windows"))]
+pub fn beep(_done: bool) {}
 
 #[cfg(not(target_os = "windows"))]
 pub fn round_corners(_hwnd: isize) {}

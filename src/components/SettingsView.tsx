@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type AppInfo, type Inputs, type Settings } from "../bridge";
+import { api, type AppInfo, type Inputs, type ReplaceRule, type Settings } from "../bridge";
 import { translate, type TKey, type UiLang } from "../i18n";
 import { errorText } from "../errors";
 import { THEMES } from "../theme";
@@ -52,6 +52,7 @@ export default function SettingsView({
   const [micLevel, setMicLevel] = useState(0);
   const [showNotes, setShowNotes] = useState(false);
   const [autostart, setAutostart] = useState(false);
+  const [rules, setRules] = useState<ReplaceRule[]>(settings.dictionary ?? []);
   const testTimer = useRef<number | undefined>(undefined);
   const t = (key: TKey, vars?: Record<string, string>) => translate(lang, key, vars);
 
@@ -62,6 +63,10 @@ export default function SettingsView({
       .catch(() => setDevices({ devices: [], default: null }));
     api.autostartEnabled().then(setAutostart).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    setRules(settings.dictionary ?? []);
+  }, [settings.dictionary]);
 
   useEffect(() => {
     if (!testing || section !== "audio") return;
@@ -127,6 +132,15 @@ export default function SettingsView({
       notify(errorText(lang, e), true);
     }
   };
+
+  const commitRules = useCallback(
+    (next: ReplaceRule[]) => {
+      setRules(next);
+      const clean = next.filter((rule) => rule.from.trim() || rule.to.trim());
+      void save({ dictionary: clean });
+    },
+    [save],
+  );
 
   const refreshIcons = async () => {
     try {
@@ -375,6 +389,27 @@ export default function SettingsView({
 
               <div className="row">
                 <div className="row-label">
+                  <b>{t("settings.dictMode")}</b>
+                  <small>{t("settings.autoPasteHint")}</small>
+                </div>
+                <div className="seg">
+                  <button
+                    className={settings.dictation !== "hold" ? "active" : ""}
+                    onClick={() => save({ dictation: "toggle" })}
+                  >
+                    {t("settings.modeToggle")}
+                  </button>
+                  <button
+                    className={settings.dictation === "hold" ? "active" : ""}
+                    onClick={() => save({ dictation: "hold" })}
+                  >
+                    {t("settings.modeHold")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="row">
+                <div className="row-label">
                   <b>{t("settings.autoPaste")}</b>
                   <small>{t("settings.autoPasteHint")}</small>
                 </div>
@@ -383,6 +418,97 @@ export default function SettingsView({
                   onClick={() => save({ autoPaste: !settings.autoPaste })}
                   aria-label={t("settings.autoPaste")}
                 />
+              </div>
+
+              <div className="row">
+                <div className="row-label">
+                  <b>{t("settings.autoStop")}</b>
+                  <small>{t("settings.autoStopHint")}</small>
+                </div>
+                <button
+                  className={`switch ${settings.autoStop ? "on" : ""}`}
+                  onClick={() => save({ autoStop: !settings.autoStop })}
+                  aria-label={t("settings.autoStop")}
+                />
+              </div>
+
+              <div className="row">
+                <div className="row-label">
+                  <b>{t("settings.voicePunct")}</b>
+                  <small>{t("settings.voicePunctHint")}</small>
+                </div>
+                <button
+                  className={`switch ${settings.voicePunct ? "on" : ""}`}
+                  onClick={() => save({ voicePunct: !settings.voicePunct })}
+                  aria-label={t("settings.voicePunct")}
+                />
+              </div>
+
+              <div className="row">
+                <div className="row-label">
+                  <b>{t("settings.cues")}</b>
+                  <small>{t("settings.cuesHint")}</small>
+                </div>
+                <button
+                  className={`switch ${settings.cues ? "on" : ""}`}
+                  onClick={() => save({ cues: !settings.cues })}
+                  aria-label={t("settings.cues")}
+                />
+              </div>
+
+              <div className="dict-block">
+                <div className="row-label" style={{ marginBottom: 10 }}>
+                  <b>{t("settings.dictionary")}</b>
+                  <small>{t("settings.dictionaryHint")}</small>
+                </div>
+
+                {rules.length === 0 && <p className="dict-empty">{t("settings.dictEmpty")}</p>}
+
+                {rules.map((rule, index) => (
+                  <div className="dict-row" key={`rule-${index}`}>
+                    <input
+                      className="input"
+                      dir="auto"
+                      placeholder={t("settings.dictFrom")}
+                      value={rule.from}
+                      onChange={(e) => {
+                        const next = [...rules];
+                        next[index] = { ...next[index], from: e.target.value };
+                        setRules(next);
+                      }}
+                      onBlur={() => commitRules(rules)}
+                    />
+                    <span className="dict-arrow">→</span>
+                    <input
+                      className="input"
+                      dir="auto"
+                      placeholder={t("settings.dictTo")}
+                      value={rule.to}
+                      onChange={(e) => {
+                        const next = [...rules];
+                        next[index] = { ...next[index], to: e.target.value };
+                        setRules(next);
+                      }}
+                      onBlur={() => commitRules(rules)}
+                    />
+                    <button
+                      className="icon-btn"
+                      title={t("models.delete")}
+                      onClick={() => commitRules(rules.filter((_, i) => i !== index))}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </div>
+                ))}
+
+                <button
+                  className="btn"
+                  onClick={() => commitRules([...rules, { from: "", to: "" }])}
+                  style={{ marginTop: 10 }}
+                >
+                  <Icon name="sparkles" size={14} />
+                  {t("settings.dictAdd")}
+                </button>
               </div>
             </div>
           )}

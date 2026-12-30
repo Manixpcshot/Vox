@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export type ReplaceRule = { from: string; to: string };
+
 export type Settings = {
   uiLang: string;
   theme: string;
@@ -14,6 +16,12 @@ export type Settings = {
   hotkey: string;
   autoPaste: boolean;
   onboarded: boolean;
+  dictation: string;
+  autoStop: boolean;
+  silenceMs: number;
+  voicePunct: boolean;
+  cues: boolean;
+  dictionary: ReplaceRule[];
 };
 
 export type Pack = {
