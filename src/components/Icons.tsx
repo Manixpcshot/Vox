@@ -45,6 +45,15 @@ const shapes = {
   folder: <path d="M3.6 7.4A2.4 2.4 0 0 1 6 5h3.1l1.9 2.2h6.9a2.4 2.4 0 0 1 2.4 2.4v7A2.4 2.4 0 0 1 18 19H6a2.4 2.4 0 0 1-2.4-2.4V7.4z" />,
   refresh: <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.2h-4.2" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  minimize: <path d="M5 12h14" />,
+  maximize: <rect x="6" y="6" width="12" height="12" rx="1.6" />,
+  restore: (
+    <>
+      <rect x="5" y="8" width="11" height="11" rx="1.6" />
+      <path d="M9 8V6.6A1.6 1.6 0 0 1 10.6 5H18a1.6 1.6 0 0 1 1.6 1.6v7" />
+    </>
+  ),
+  power: <path d="M12 3.5v7.2M6.8 6.6a8 8 0 1 0 10.4 0" />,
   arrowDown: <path d="M12 4v13m0 0 5-5m-5 5-5-5" />,
   layers: (
     <>

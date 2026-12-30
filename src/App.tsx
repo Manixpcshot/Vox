@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, type AppInfo, type Catalog, type Settings } from "./bridge";
 import { translate, type TKey, type UiLang } from "./i18n";
 import { applyTheme, themeById } from "./theme";
@@ -10,6 +11,8 @@ import { Icon, type IconName } from "./components/Icons";
 import Dictate from "./components/Dictate";
 import Models from "./components/Models";
 import SettingsView from "./components/SettingsView";
+import Onboarding from "./components/Onboarding";
+import WindowControls from "./components/WindowControls";
 
 type Tab = "dictate" | "models" | "settings";
 
@@ -26,6 +29,7 @@ const DEFAULT_SETTINGS: Settings = {
   autoUpdate: true,
   hotkey: "Ctrl+Alt+Space",
   autoPaste: true,
+  onboarded: true,
 };
 
 export default function App() {
@@ -139,8 +143,26 @@ export default function App() {
   return (
     <>
       <Background motif={themeById(settings.theme).motif} />
+      {ready && !settings.onboarded ? (
+        <Onboarding
+          lang={uiLang}
+          settings={settings}
+          catalog={catalog}
+          save={save}
+          reload={reloadCatalog}
+          notify={notify}
+          onDone={() => setTab("dictate")}
+        />
+      ) : (
       <div className="app">
-        <header className="header">
+        <header
+          className="header"
+          data-tauri-drag-region
+          onDoubleClick={(event) => {
+            if ((event.target as HTMLElement).closest("button")) return;
+            void getCurrentWindow().toggleMaximize();
+          }}
+        >
           <div className="brand">
             <div className="brand-mark">
               <Icon name="vox" size={20} />
@@ -177,6 +199,7 @@ export default function App() {
               <span className="dot" />v{updater.version}
             </button>
           )}
+          <WindowControls lang={uiLang} />
         </header>
 
         <main className="content">
@@ -255,6 +278,7 @@ export default function App() {
           </div>
         )}
       </div>
+      )}
     </>
   );
 }

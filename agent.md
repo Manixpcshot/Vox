@@ -26,6 +26,7 @@ version every attempt, tags are immutable).
 | Models | Language packs downloaded at runtime from `TelegramMessenger/TinyASR` on Hugging Face |
 | Updates | `tauri-plugin-updater` → `https://github.com/Manixpcshot/Vox/releases/latest/download/latest.json` |
 | Microphone | `cpal` (WASAPI) capture thread; device chosen by name, input gain 0.25–4× applied at capture |
+| Startup | `tauri-plugin-autostart` (registry `Run` key via plugin) with the `--minimized` argument |
 | Quick dictation | `tauri-plugin-global-shortcut` (`Ctrl+Alt+Space`, user-editable) → record → same worker thread → clipboard + `Ctrl+V` into the window that had focus |
 | UI languages | **English (default)**, **Persian/فارسی (second, RTL)** |
 | Licence | GPL-3.0-or-later (required: tinyasr and its models are GPL-3.0) |
@@ -83,6 +84,18 @@ src-tauri/
 scripts/release.sh             the release skill in executable form
 scripts/bump-version.mjs       syncs version across package.json / tauri.conf.json / Cargo.toml
 ```
+
+Window & first run:
+
+- The main window is **frameless** (`decorations: false`). `components/WindowControls.tsx` draws
+  minimize / maximize / close inside our own header, which carries `data-tauri-drag-region`
+  (permissions in `capabilities/default.json`). Rounded corners are asked from DWM
+  (`shell::round_corners`, attribute 33) because undecorated windows lose them.
+- Closing hides the window (tray keeps the app alive). Autostart launches with `--minimized`, which
+  is handled in `setup()` by hiding the main window.
+- `settings.onboarded` gates the first-run flow (`components/Onboarding.tsx`): language → microphone
+  → model → shortcut/startup → ready. `settings::load` marks an existing `settings.json` **without**
+  the field as onboarded, so upgrades never see it again.
 
 Quick dictation invariants:
 

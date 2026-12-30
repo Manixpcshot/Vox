@@ -380,6 +380,23 @@ fn save_text(state: State<'_, AppState>, text: String) -> Result<String, String>
 }
 
 #[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<(), String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let manager = app.autolaunch();
+    if enabled {
+        manager.enable().map_err(|e| e.to_string())
+    } else {
+        manager.disable().map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
+fn autostart_enabled(app: AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
 fn refresh_icons() -> Result<(), String> {
     shell::refresh_icon_cache();
     Ok(())
@@ -427,6 +444,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
@@ -482,6 +503,21 @@ pub fn run() {
             }
             if let Some(overlay) = app.get_webview_window("overlay") {
                 let _ = overlay.set_ignore_cursor_events(false);
+                #[cfg(target_os = "windows")]
+                if let Ok(hwnd) = overlay.hwnd() {
+                    shell::round_corners(hwnd.0 as isize);
+                }
+            }
+            if let Some(main) = app.get_webview_window("main") {
+                #[cfg(target_os = "windows")]
+                if let Ok(hwnd) = main.hwnd() {
+                    shell::round_corners(hwnd.0 as isize);
+                }
+                // Started by the Windows login item: stay in the tray.
+                let launched_hidden = std::env::args().any(|arg| arg == "--minimized");
+                if launched_hidden {
+                    let _ = main.hide();
+                }
             }
             build_tray(app.handle())?;
             Ok(())
@@ -508,7 +544,9 @@ pub fn run() {
             refresh_icons,
             open_path,
             quick_state,
-            quick_dictate
+            quick_dictate,
+            set_autostart,
+            autostart_enabled
         ])
         .on_window_event(|window, event| {
             // Keep Vox listening for the dictation shortcut when the window is closed.
