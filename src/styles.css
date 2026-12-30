@@ -168,6 +168,134 @@
   --motif-alpha: 0.13;
 }
 
+[data-theme="slate"] {
+  --bg: #0c0f13;
+  --bg-2: #11151b;
+  --blob-1: rgba(154, 168, 189, 0.18);
+  --blob-2: rgba(120, 137, 159, 0.13);
+  --blob-3: rgba(100, 120, 140, 0.1);
+  --accent: #9aa8bd;
+  --accent-2: #78899f;
+  --accent-soft: rgba(154, 168, 189, 0.12);
+  --accent-ring: rgba(154, 168, 189, 0.2);
+  --glow: rgba(120, 140, 170, 0.24);
+  --on-accent: #0b0e12;
+  --text: #e8ecf2;
+  --muted: #98a1ad;
+  --faint: #6b747f;
+  --glass: rgba(255, 255, 255, 0.035);
+  --glass-2: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.15);
+  --hair: rgba(255, 255, 255, 0.06);
+  --header: rgba(12, 15, 19, 0.74);
+  --nav-bg: rgba(255, 255, 255, 0.035);
+  --shadow: 0 28px 60px rgba(0, 0, 0, 0.58);
+  --shadow-soft: 0 14px 34px rgba(0, 0, 0, 0.36);
+  --ok: #79b79b;
+  --danger: #cf8490;
+  --warn: #c9a878;
+  --grain: 0.03;
+  --motif-ink: #dfe6ef;
+  --motif-alpha: 0.08;
+}
+
+[data-theme="glacier"] {
+  --bg: #0a1118;
+  --bg-2: #0d1720;
+  --blob-1: rgba(143, 188, 212, 0.24);
+  --blob-2: rgba(111, 147, 184, 0.16);
+  --blob-3: rgba(120, 170, 200, 0.12);
+  --accent: #8fbcd4;
+  --accent-2: #6f93b8;
+  --accent-soft: rgba(143, 188, 212, 0.13);
+  --accent-ring: rgba(143, 188, 212, 0.2);
+  --glow: rgba(143, 188, 212, 0.26);
+  --on-accent: #07121a;
+  --text: #e9f1f6;
+  --muted: #93a7b5;
+  --faint: #6a7f8d;
+  --glass: rgba(255, 255, 255, 0.04);
+  --glass-2: rgba(255, 255, 255, 0.07);
+  --line: rgba(220, 240, 250, 0.085);
+  --line-2: rgba(220, 240, 250, 0.16);
+  --hair: rgba(220, 240, 250, 0.07);
+  --header: rgba(10, 17, 24, 0.72);
+  --nav-bg: rgba(255, 255, 255, 0.04);
+  --shadow: 0 28px 60px rgba(2, 8, 13, 0.56);
+  --shadow-soft: 0 14px 34px rgba(2, 8, 13, 0.34);
+  --ok: #79b9b0;
+  --danger: #d98b94;
+  --warn: #cbb07a;
+  --grain: 0.03;
+  --motif-ink: #d6e8f2;
+  --motif-alpha: 0.09;
+}
+
+[data-theme="plum"] {
+  --bg: #120e15;
+  --bg-2: #1a141f;
+  --blob-1: rgba(180, 154, 214, 0.22);
+  --blob-2: rgba(199, 143, 166, 0.14);
+  --blob-3: rgba(140, 110, 170, 0.12);
+  --accent: #b49ad6;
+  --accent-2: #c78fa6;
+  --accent-soft: rgba(180, 154, 214, 0.13);
+  --accent-ring: rgba(180, 154, 214, 0.2);
+  --glow: rgba(180, 154, 214, 0.28);
+  --on-accent: #100c14;
+  --text: #f0ecf4;
+  --muted: #a99fb2;
+  --faint: #7c7387;
+  --glass: rgba(255, 250, 255, 0.04);
+  --glass-2: rgba(255, 250, 255, 0.07);
+  --line: rgba(245, 235, 250, 0.09);
+  --line-2: rgba(245, 235, 250, 0.16);
+  --hair: rgba(245, 235, 250, 0.07);
+  --header: rgba(18, 14, 21, 0.72);
+  --nav-bg: rgba(255, 250, 255, 0.04);
+  --shadow: 0 28px 60px rgba(8, 5, 10, 0.56);
+  --shadow-soft: 0 14px 34px rgba(8, 5, 10, 0.34);
+  --ok: #8fbfa3;
+  --danger: #d17f92;
+  --warn: #cfae7d;
+  --grain: 0.034;
+  --motif-ink: #e4d9ef;
+  --motif-alpha: 0.1;
+}
+
+[data-theme="parchment"] {
+  --bg: #eee8dc;
+  --bg-2: #f7f2e8;
+  --blob-1: rgba(107, 90, 69, 0.1);
+  --blob-2: rgba(151, 121, 90, 0.08);
+  --blob-3: rgba(120, 100, 80, 0.06);
+  --accent: #6b5a45;
+  --accent-2: #97795a;
+  --accent-soft: rgba(107, 90, 69, 0.09);
+  --accent-ring: rgba(107, 90, 69, 0.16);
+  --glow: rgba(107, 90, 69, 0.16);
+  --on-accent: #faf6ee;
+  --text: #241d15;
+  --muted: #5f5344;
+  --faint: #8c806e;
+  --glass: rgba(255, 252, 246, 0.6);
+  --glass-2: rgba(255, 253, 248, 0.82);
+  --line: rgba(36, 29, 21, 0.12);
+  --line-2: rgba(36, 29, 21, 0.22);
+  --hair: rgba(36, 29, 21, 0.09);
+  --header: rgba(247, 242, 232, 0.78);
+  --nav-bg: rgba(255, 252, 246, 0.62);
+  --shadow: 0 24px 50px rgba(60, 48, 34, 0.14);
+  --shadow-soft: 0 12px 28px rgba(60, 48, 34, 0.1);
+  --ok: #4a7d5f;
+  --danger: #a84a55;
+  --warn: #8d6a2f;
+  --grain: 0.022;
+  --motif-ink: #3a2f22;
+  --motif-alpha: 0.07;
+}
+
 [data-theme="porcelain"] {
   --bg: #ecedf1;
   --bg-2: #f6f7fa;
@@ -337,7 +465,8 @@ select {
   background: radial-gradient(130% 105% at 50% -10%, transparent 40%, rgba(0, 0, 0, 0.34) 100%);
 }
 
-[data-theme="porcelain"] .vignette {
+[data-theme="porcelain"] .vignette,
+[data-theme="parchment"] .vignette {
   background: radial-gradient(130% 105% at 50% -10%, transparent 45%, rgba(30, 38, 56, 0.07) 100%);
 }
 
@@ -393,26 +522,32 @@ select {
 
 /* The native title bar is gone: the header *is* the title bar. */
 .header {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 12px 12px 12px 22px;
+  /* Physical right, in both LTR and RTL: Windows users expect the buttons there. */
+  padding: 12px 132px 12px 20px;
   background: var(--header);
   border-bottom: 1px solid var(--line);
   backdrop-filter: blur(26px) saturate(160%);
   user-select: none;
 }
 
-[dir="rtl"] .header {
-  padding: 12px 22px 12px 12px;
-}
-
 .win-controls {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-inline-start: 6px;
+}
+
+.header > .win-controls,
+.onboard-top > .win-controls {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  direction: ltr;
 }
 
 .win-btn {
@@ -438,6 +573,12 @@ select {
 
 .nav {
   margin-inline-start: auto;
+}
+
+/* Persian: the tabs sit next to the brand, not pinned to the far left. */
+[dir="rtl"] .nav {
+  margin-inline-start: 0;
+  margin-inline-end: auto;
 }
 
 .brand {
@@ -1964,7 +2105,7 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px 0 22px;
+  padding: 0 132px 0 20px;
   user-select: none;
 }
 
