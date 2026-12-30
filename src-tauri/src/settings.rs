@@ -47,6 +47,15 @@ pub struct Settings {
     pub history: bool,
     /// Oldest records are pruned beyond this count.
     pub history_max: u32,
+    /// Live mode: one press opens a session that types every phrase as it is
+    /// spoken, so the shortcut never has to be pressed again mid-thought.
+    pub live: bool,
+    /// Silence that closes a phrase in live mode, in milliseconds.
+    pub live_pause: u32,
+    /// A live session closes itself after this many seconds without speech.
+    pub live_idle: u32,
+    /// Type each live phrase as it lands (off: only the overlay shows it).
+    pub live_type: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -88,6 +97,10 @@ impl Default for Settings {
             dictionary: Vec::new(),
             history: true,
             history_max: 500,
+            live: true,
+            live_pause: 650,
+            live_idle: 25,
+            live_type: true,
         }
     }
 }
@@ -134,6 +147,8 @@ pub fn load(data_dir: &Path) -> Settings {
     }
     settings.silence_ms = settings.silence_ms.clamp(300, 4000);
     settings.history_max = settings.history_max.clamp(20, 5000);
+    settings.live_pause = settings.live_pause.clamp(250, 2000);
+    settings.live_idle = settings.live_idle.clamp(5, 180);
     if settings.dictionary.len() > 200 {
         settings.dictionary.truncate(200);
     }

@@ -243,3 +243,28 @@ body {
 .preview.error {
   color: var(--danger);
 }
+
+/* live session: the pill stays up between phrases */
+.pill[data-state="live"] .timer {
+  color: var(--fg, #fff);
+}
+
+.live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #ff6b81;
+  border: 1px solid rgba(255, 107, 129, 0.42);
+  background: rgba(255, 107, 129, 0.12);
+}
+
+@keyframes livePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}

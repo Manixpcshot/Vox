@@ -39,6 +39,10 @@ const DEFAULT_SETTINGS: Settings = {
   dictionary: [],
   history: true,
   historyMax: 500,
+  live: true,
+  livePause: 650,
+  liveIdle: 25,
+  liveType: true,
 };
 
 export default function App() {

@@ -13,6 +13,8 @@ type Quick = {
   hotkey: string;
   mode: string;
   autoStop: boolean;
+  live: boolean;
+  liveIdle: number;
 };
 
 const EMPTY: Quick = {
@@ -24,6 +26,8 @@ const EMPTY: Quick = {
   hotkey: "",
   mode: "toggle",
   autoStop: true,
+  live: false,
+  liveIdle: 25,
 };
 
 const BARS = 30;
@@ -67,14 +71,19 @@ function Overlay() {
 
   const t = (key: TKey, vars?: Record<string, string>) => translate(lang, key, vars);
   const recording = quick.state === "recording";
+  // A live session keeps the pill up between phrases, so it counts as "on air".
+  const live = quick.state === "live";
+  const onAir = recording || live;
 
   // Gentle follow of the input peak so the wave breathes instead of flickering.
   const target = Math.min(1, quick.level * 3.1);
   smooth.current = smooth.current * 0.55 + target * 0.45;
-  const level = recording ? smooth.current : Math.min(smooth.current, 0.12);
+  const level = onAir ? smooth.current : Math.min(smooth.current, 0.12);
 
   const label = (() => {
     switch (quick.state) {
+      case "live":
+        return t("quick.live");
       case "recording":
         return t("quick.listening");
       case "thinking":
@@ -93,6 +102,12 @@ function Overlay() {
   })();
 
   const hint = (() => {
+    if (live) {
+      const stop = quick.hotkey
+        ? t("quick.hintLive", { k: quick.hotkey.replace(/\+Key/, "+").replace(/^Key/, "") })
+        : "";
+      return [stop, t("quick.hintLiveIdle", { n: String(quick.liveIdle) })].filter(Boolean).join(" · ");
+    }
     if (!recording) return "";
     const stop =
       quick.mode === "hold"
@@ -105,7 +120,10 @@ function Overlay() {
   })();
 
   const preview = (quick.text ?? "").trim();
-  const showPreview = (quick.state === "pasted" || quick.state === "copied") && preview.length > 0;
+  // Live keeps a running preview of what has already been said.
+  const showPreview =
+    ((quick.state === "pasted" || quick.state === "copied") && preview.length > 0) ||
+    ((live || quick.state === "thinking") && quick.live && preview.length > 0);
 
   return (
     <div
@@ -140,7 +158,13 @@ function Overlay() {
           })}
         </div>
 
-        <span className="timer">{recording ? clock(quick.elapsed) : ""}</span>
+        {live && (
+          <span className="live-tag">
+            <i />
+            LIVE
+          </span>
+        )}
+        <span className="timer">{onAir ? clock(quick.elapsed) : ""}</span>
       </div>
 
       <div className="foot">

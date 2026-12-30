@@ -29,6 +29,12 @@ const MAX_SECONDS: f32 = 90.0;
 const MIN_SECONDS: f32 = 0.35;
 /// Peak above which we call the input "voice" for the auto-stop watcher.
 const VOICE_FLOOR: f32 = 0.012;
+/// Live mode: hard cap on one phrase, so a monologue still reaches the screen.
+const MAX_PHRASE: f32 = 9.0;
+/// Live mode: a session never runs longer than this, whatever happens.
+const MAX_LIVE_SECONDS: u64 = 600;
+/// Audio below this magnitude is treated as silence and trimmed from a phrase.
+const SILENCE: f32 = 0.006;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// True between the press and the release of the shortcut key.
@@ -138,7 +144,8 @@ pub fn on_hotkey(app: &AppHandle, pressed: bool) {
     let hold = app
         .try_state::<AppState>()
         .and_then(|state| state.settings().ok())
-        .map(|settings| settings.dictation == "hold")
+        // Live mode is press-once by definition, so it overrides hold-to-talk.
+        .map(|settings| settings.dictation == "hold" && !settings.live)
         .unwrap_or(false);
 
     if !hold {
@@ -220,7 +227,11 @@ fn begin(app: AppHandle) {
     if settings.cues {
         shell::beep(false);
     }
-    watch(&app);
+    if settings.live {
+        live(&app);
+    } else {
+        watch(&app);
+    }
 }
 
 /// Watches a live take: ends it after a pause in speech, or at the hard cap.
@@ -268,12 +279,227 @@ fn watch(app: &AppHandle) {
     });
 }
 
+/// Live mode: one press, then phrase after phrase.
+///
+/// The recorder runs for the whole session and everything captured is drained
+/// every ~110 ms, so a phrase can be recognised while the next one is already
+/// being spoken. A phrase closes on a short pause (or at [`MAX_PHRASE`]) and is
+/// typed straight into the window that has focus, which is what makes text show
+/// up while the user keeps talking. Pressing the shortcut again closes it.
+fn live(app: &AppHandle) {
+    let app = app.clone();
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let settings: Settings = state.settings().unwrap_or_default();
+    drop(state);
+
+    let pause = Duration::from_millis(settings.live_pause.max(200) as u64);
+    let idle_for = Duration::from_secs(settings.live_idle.max(5) as u64);
+    let started = std::time::Instant::now();
+
+    let mut phrase: Vec<f32> = Vec::new();
+    let mut session: Vec<f32> = Vec::new();
+    let mut said = String::new();
+    let mut last_voice = std::time::Instant::now();
+
+    set_state(&app, "live", "", None);
+    show_overlay(&app, true);
+
+    loop {
+        std::thread::sleep(Duration::from_millis(110));
+        if !is_active() {
+            break;
+        }
+
+        let (chunk, level) = {
+            let Some(state) = app.try_state::<AppState>() else {
+                break;
+            };
+            let Ok(slot) = state.recorder.lock() else {
+                break;
+            };
+            let Some(handle) = slot.as_ref() else {
+                break;
+            };
+            (handle.drain(), handle.level())
+        };
+        if level > VOICE_FLOOR {
+            last_voice = std::time::Instant::now();
+        }
+        phrase.extend_from_slice(&chunk);
+        session.extend_from_slice(&chunk);
+
+        let seconds = phrase.len() as f32 / audio::TARGET_RATE as f32;
+        let quiet = last_voice.elapsed();
+        if seconds >= 0.45 && (quiet >= pause || seconds >= MAX_PHRASE) {
+            say_phrase(&app, &settings, &phrase, &mut said);
+            phrase.clear();
+            // Give the next phrase its own pause budget instead of closing it
+            // the moment a few samples arrive.
+            last_voice = std::time::Instant::now();
+        } else if seconds > 2.5 && quiet > Duration::from_secs(2) {
+            // Long hush and nothing worth recognising: don't let it pile up.
+            phrase.clear();
+        }
+
+        if last_voice.elapsed() > idle_for || started.elapsed().as_secs() > MAX_LIVE_SECONDS {
+            break;
+        }
+    }
+
+    // Close the session: flush the last phrase, stop the stream, then persist it.
+    BUSY.store(true, Ordering::SeqCst);
+    if !phrase.is_empty() {
+        say_phrase(&app, &settings, &phrase, &mut said);
+    }
+    let Some(state) = app.try_state::<AppState>() else {
+        BUSY.store(false, Ordering::SeqCst);
+        return;
+    };
+    let handle = state.recorder.lock().ok().and_then(|mut slot| slot.take());
+    if let Some(handle) = handle {
+        handle.discard();
+    }
+    ACTIVE.store(false, Ordering::SeqCst);
+
+    let text = said.trim().to_string();
+    if settings.history && !text.is_empty() {
+        let entry = history::Entry {
+            id: history::new_id(),
+            created_at: history::now_millis(),
+            text: text.clone(),
+            lang: settings.lang.clone(),
+            pack: settings.pack.clone(),
+            duration: session.len() as f32 / audio::TARGET_RATE as f32,
+            ms: 0,
+            source: "live".to_string(),
+            has_audio: false,
+            size: 0,
+            audio_path: None,
+        };
+        let dir = history::dir(&state.data_dir);
+        let clip = if settings.keep_audio { Some(session.as_slice()) } else { None };
+        if let Err(e) = history::save(&dir, entry, clip) {
+            eprintln!("[vox] history: {e}");
+        }
+        history::prune(&dir, settings.history_max as usize);
+    }
+
+    if text.is_empty() {
+        set_state(&app, "empty", "", None);
+    } else if settings.auto_paste && settings.live_type {
+        set_state(&app, "pasted", &text, None);
+    } else {
+        if settings.auto_paste {
+            let _ = paste::paste(&text);
+        } else {
+            paste::write_text(&text);
+        }
+        set_state(&app, "copied", &text, None);
+    }
+    BUSY.store(false, Ordering::SeqCst);
+    hide_soon(&app, 1400);
+}
+
+/// Recognise one live phrase and put it on screen.
+fn say_phrase(app: &AppHandle, settings: &Settings, audio: &[f32], said: &mut String) {
+    let Some(text) = transcribe_phrase(app, settings, audio, said.as_str()) else {
+        return;
+    };
+    if !said.is_empty() {
+        said.push(' ');
+    }
+    said.push_str(&text);
+    set_state(app, "live", &tail(said, 150), None);
+    if settings.auto_paste && settings.live_type {
+        let piece = format!("{text} ");
+        if paste::paste(&piece).is_err() {
+            paste::type_text(&piece);
+        }
+    }
+}
+
+fn transcribe_phrase(
+    app: &AppHandle,
+    settings: &Settings,
+    audio: &[f32],
+    said: &str,
+) -> Option<String> {
+    let trimmed = trim_silence(audio);
+    if trimmed.len() < audio::TARGET_RATE as usize / 2 {
+        return None;
+    }
+    let state = app.try_state::<AppState>()?;
+    set_state(app, "thinking", said, None);
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    let job = Job {
+        app: app.clone(),
+        pack: settings.pack.clone(),
+        lang: settings.lang.clone(),
+        beam: settings.beam,
+        threads: settings.threads,
+        pcm: trimmed.to_vec(),
+        reply,
+    };
+    if state.jobs.send(job).is_err() {
+        return None;
+    }
+    let transcript = tauri::async_runtime::block_on(answer).ok()?.ok()?;
+    let text = text::apply(&transcript.text, settings);
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
+/// Drop the silent head and tail of a phrase so the recognizer isn't fed padding.
+fn trim_silence(samples: &[f32]) -> &[f32] {
+    let first = samples.iter().position(|s| s.abs() > SILENCE).unwrap_or(0);
+    let last = samples
+        .iter()
+        .rposition(|s| s.abs() > SILENCE)
+        .map(|index| index + 1)
+        .unwrap_or(0);
+    if last <= first {
+        return &[];
+    }
+    &samples[first..last]
+}
+
+/// Last `max` characters of `text`, for the small overlay pill.
+fn tail(text: &str, max: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max {
+        return text.to_string();
+    }
+    chars[chars.len() - max..].iter().collect()
+}
+
 fn finish(app: AppHandle) {
     if BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
     // If the key release was ever swallowed, don't leave the latch stuck.
     HELD.store(false, Ordering::SeqCst);
+
+    let live = app
+        .try_state::<AppState>()
+        .and_then(|state| state.settings().ok())
+        .map(|settings| settings.live)
+        .unwrap_or(false);
+
+    if live {
+        // Nothing to transcribe here: the live loop owns the audio. Clearing
+        // ACTIVE tells it to flush the last phrase, write the history entry and
+        // close the session — it re-arms BUSY while it does.
+        ACTIVE.store(false, Ordering::SeqCst);
+        BUSY.store(false, Ordering::SeqCst);
+        return;
+    }
+
     finish_inner(app);
     BUSY.store(false, Ordering::SeqCst);
 }
