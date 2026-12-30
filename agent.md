@@ -61,7 +61,8 @@ src/                      frontend (React + TS)
   main.tsx                mounts React and the three bundled variable fonts
   theme.ts                the 6 themes + which ornament each one wears
   components/Motif.tsx    one SVG pattern per theme, drawn behind the glass
-  overlay.tsx + overlay.html   the floating dictation pill (second Vite entry)
+  overlay.tsx + overlay.html   the floating dictation pill (second Vite entry): state orb, 30-bar
+                               mirrored wave driven by the real peak, timer, hint line, result preview
   updater.ts              update state machine (check → available → download → install)
   components/ReleaseNotes.tsx   release body → small article with NEW/FIX/FAST badges
   time.ts                 relative timestamps + byte formatting for the settings page
@@ -100,6 +101,11 @@ Window & first run:
 
 Dictation invariants:
 
+- **Windows repeats `WM_HOTKEY` while the key is held.** `HELD` (an `AtomicBool` latch set on the
+  press and cleared on the release) makes only the first edge of a physical press count; without it a
+  normal press toggles the take off a few hundred ms later, which reads as "it cuts me off as soon as
+  I speak". `toggle()` additionally ignores a second toggle within 250 ms, and `finish()` clears the
+  latch in case a release event is ever lost.
 - Two shortcut behaviours share one state machine: `toggle` (press/press) and `hold`
   (press = start, release = finish). `on_hotkey(pressed)` reads the mode from settings on every edge,
   so switching modes needs no re-registration.

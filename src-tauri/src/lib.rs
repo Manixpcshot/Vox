@@ -135,6 +135,9 @@ struct QuickReport {
     error: Option<String>,
     level: f32,
     elapsed: f32,
+    hotkey: String,
+    mode: String,
+    auto_stop: bool,
 }
 
 #[tauri::command]
@@ -149,12 +152,16 @@ fn quick_state(state: State<'_, AppState>) -> QuickReport {
         .as_ref()
         .and_then(|slot| slot.as_ref().map(|handle| handle.elapsed()))
         .unwrap_or(0.0);
+    let settings = state.settings().unwrap_or_default();
     QuickReport {
         state: status.state,
         text: status.text,
         error: status.error,
         level,
         elapsed,
+        hotkey: settings.hotkey,
+        mode: settings.dictation,
+        auto_stop: settings.auto_stop,
     }
 }
 

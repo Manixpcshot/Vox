@@ -8,7 +8,7 @@
 //! The whole flow lives in Rust so it keeps working while the main window is
 //! minimised or hidden in the tray; the overlay window only mirrors the state.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -30,6 +30,13 @@ const MIN_SECONDS: f32 = 0.35;
 const VOICE_FLOOR: f32 = 0.012;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// True between the press and the release of the shortcut key.
+///
+/// Windows repeats `WM_HOTKEY` while a registered hot key is held down, so
+/// without this latch a normal press-and-talk would toggle the take off again a
+/// few hundred milliseconds later — the "it cuts me off when I start speaking"
+/// bug. Only the first edge of a physical press is honoured.
+static HELD: AtomicBool = AtomicBool::new(false);
 /// Set while a clip is being transcribed and pasted, so a second press can't
 /// start an overlapping cycle.
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -117,6 +124,16 @@ pub fn set_hotkey(app: &AppHandle, spec: &str) -> Result<(), String> {
 /// In `toggle` mode the press flips recording on/off; in `hold` mode the press
 /// starts a take and the release finishes it, so talking feels like a walkie-talkie.
 pub fn on_hotkey(app: &AppHandle, pressed: bool) {
+    if pressed {
+        if HELD.swap(true, Ordering::SeqCst) {
+            // Auto-repeat from the OS: same physical press, ignore it.
+            return;
+        }
+    } else if !HELD.swap(false, Ordering::SeqCst) {
+        // Release without a press we acted on.
+        return;
+    }
+
     let hold = app
         .try_state::<AppState>()
         .and_then(|state| state.settings().ok())
@@ -140,6 +157,18 @@ pub fn on_hotkey(app: &AppHandle, pressed: bool) {
 }
 
 pub fn toggle(app: AppHandle) {
+    // Belt and braces against two near-simultaneous triggers (tray menu, command,
+    // hotkey): a toggle inside this window is almost certainly a duplicate.
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let previous = LAST.swap(now, Ordering::SeqCst);
+    if now.saturating_sub(previous) < 250 {
+        return;
+    }
+
     if is_active() {
         std::thread::spawn(move || finish(app));
     } else {
@@ -222,7 +251,11 @@ fn watch(app: &AppHandle) {
             let quiet_for = last_voice.map(|at| at.elapsed());
             let pause = Duration::from_millis(settings.silence_ms as u64);
 
-            if settings.auto_stop && quiet_for.map(|quiet| quiet > pause).unwrap_or(false) {
+            let long_enough = started.elapsed() > Duration::from_millis(1200);
+            if settings.auto_stop
+                && long_enough
+                && quiet_for.map(|quiet| quiet > pause).unwrap_or(false)
+            {
                 finish(app.clone());
                 return;
             }
@@ -238,6 +271,8 @@ fn finish(app: AppHandle) {
     if BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
+    // If the key release was ever swallowed, don't leave the latch stuck.
+    HELD.store(false, Ordering::SeqCst);
     finish_inner(app);
     BUSY.store(false, Ordering::SeqCst);
 }
@@ -365,8 +400,8 @@ fn show_overlay(app: &AppHandle, show: bool) {
         let scale = monitor.scale_factor();
         let width = monitor.size().width as f64 / scale;
         let height = monitor.size().height as f64 / scale;
-        let x = (width - 340.0) / 2.0;
-        let y = height - 88.0 - 84.0;
+        let x = (width - 392.0) / 2.0;
+        let y = height - 112.0 - 84.0;
         let _ = window.set_position(tauri::LogicalPosition::new(x.max(0.0), y.max(0.0)));
     }
     shell_no_activate(&window);
