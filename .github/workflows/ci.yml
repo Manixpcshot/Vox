@@ -6,10 +6,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: read
-  issues: write
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -44,30 +40,4 @@ jobs:
       - run: npm run build
       - name: cargo check
         working-directory: src-tauri
-        shell: bash
-        # Surface compiler errors as check annotations: the raw log is not always
-        # reachable from a headless session, annotations are.
-        run: |
-          set -o pipefail
-          cargo check --all-targets --message-format=short 2>&1 | tee cargo-check.log
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            # Annotate surviving lines so a failed check explains itself in the UI.
-            { grep -E "error" cargo-check.log || tail -30 cargo-check.log; } |
-              tail -12 |
-              while IFS= read -r line; do
-                echo "::error title=cargo check::${line//::/ }"
-              done
-          fi
-          exit "$status"
-
-      - name: report cargo failure
-        if: failure()
-        working-directory: src-tauri
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          { echo "cargo check failed on ${{ github.sha }}"; echo '```'; tail -c 12000 cargo-check.log; echo '```'; } > ../ci-failure.md
-          gh issue create --title "ci: cargo check failed" --body-file ../ci-failure.md
+        run: cargo check --all-targets
