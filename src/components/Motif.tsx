@@ -119,6 +119,63 @@ const PATTERNS: Record<MotifId, Pattern> = {
       </>
     ),
   },
+  // still water: three thin sine bands
+  waves: {
+    size: 160,
+    nodes: (
+      <>
+        <path d="M0 38q20-12 40 0t40 0 40 0 40 0" fill="none" stroke="currentColor" strokeWidth="0.9" opacity="0.7" />
+        <path d="M0 78q20-12 40 0t40 0 40 0 40 0" fill="none" stroke="currentColor" strokeWidth="0.75" opacity="0.45" />
+        <path d="M0 118q20-12 40 0t40 0 40 0 40 0" fill="none" stroke="currentColor" strokeWidth="0.6" opacity="0.28" />
+      </>
+    ),
+  },
+  // cold rain: sparse slanted strokes
+  rain: {
+    size: 96,
+    nodes: (
+      <>
+        {[
+          [10, 16],
+          [42, 38],
+          [68, 10],
+          [26, 64],
+          [84, 70],
+          [54, 86],
+        ].map(([x, y]) => (
+          <path
+            key={`${x}-${y}`}
+            d={`M${x} ${y}l6 10`}
+            stroke="currentColor"
+            strokeWidth="1"
+            strokeLinecap="round"
+            opacity="0.6"
+            fill="none"
+          />
+        ))}
+        <circle cx="78" cy="34" r="1" fill="currentColor" opacity="0.5" />
+      </>
+    ),
+  },
+  // arcade: concentric arches
+  arches: {
+    size: 150,
+    nodes: (
+      <>
+        {[26, 44, 62].map((r, index) => (
+          <path
+            key={r}
+            d={`M ${75 - r} 82a ${r} ${r} 0 0 1 ${2 * r} 0`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={index === 0 ? 1.1 : 0.8}
+            opacity={0.85 - index * 0.22}
+          />
+        ))}
+        <circle cx="75" cy="82" r="1.5" fill="currentColor" />
+      </>
+    ),
+  },
   // paper: hairline fibreglass
   paper: {
     size: 64,

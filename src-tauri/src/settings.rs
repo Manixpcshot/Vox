@@ -86,7 +86,16 @@ pub fn load(data_dir: &Path) -> Settings {
     }
     if !matches!(
         settings.theme.as_str(),
-        "aurora" | "ember" | "mint" | "onyx" | "noel" | "porcelain"
+        "aurora"
+            | "ember"
+            | "mint"
+            | "onyx"
+            | "noel"
+            | "slate"
+            | "glacier"
+            | "plum"
+            | "porcelain"
+            | "parchment"
     ) {
         settings.theme = "aurora".to_string();
     }
