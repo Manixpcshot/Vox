@@ -2,6 +2,7 @@ mod audio;
 mod catalog;
 mod download;
 mod engine;
+mod history;
 mod paste;
 mod quick;
 mod settings;
@@ -35,6 +36,7 @@ struct AppInfo {
     version: String,
     models_dir: String,
     recordings_dir: String,
+    history_dir: String,
     data_dir: String,
 }
 
@@ -104,6 +106,7 @@ fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
         version: app.package_info().version.to_string(),
         models_dir: state.models_dir().display().to_string(),
         recordings_dir: state.recordings_dir().display().to_string(),
+        history_dir: history::dir(&state.data_dir).display().to_string(),
         data_dir: state.data_dir.display().to_string(),
     }
 }
@@ -317,12 +320,9 @@ async fn stop_recording(app: AppHandle, state: State<'_, AppState>) -> Result<Tr
         .map_err(|e| format!("err/mic: {e}"))??;
 
     let settings = state.settings()?;
-    if settings.keep_audio && !pcm.is_empty() {
-        let path = state.recordings_dir().join(format!("vox-{}.wav", now_stamp()));
-        if let Err(e) = audio::write_wav(&path, &pcm, audio::TARGET_RATE) {
-            eprintln!("[vox] could not save the recording: {e}");
-        }
-    }
+    // Keep a copy for the history entry; the original goes to the recognizer.
+    let keep_audio = settings.keep_audio && !pcm.is_empty();
+    let audio_copy = if keep_audio { Some(pcm.clone()) } else { None };
 
     let (reply, answer) = tokio::sync::oneshot::channel();
     state
@@ -341,6 +341,38 @@ async fn stop_recording(app: AppHandle, state: State<'_, AppState>) -> Result<Tr
     let mut transcript = answer.await.map_err(|_| "err/worker".to_string())??;
     // Spoken punctuation + personal dictionary, same as quick dictation.
     transcript.text = text::apply(&transcript.text, &settings);
+
+    // History off: fall back to the plain recordings folder so `keepAudio` still works.
+    if !settings.history {
+        if let Some(pcm) = audio_copy.as_deref() {
+            let path = state.recordings_dir().join(format!("vox-{}.wav", now_stamp()));
+            if let Err(e) = audio::write_wav(&path, pcm, audio::TARGET_RATE) {
+                eprintln!("[vox] could not save the recording: {e}");
+            }
+        }
+    }
+
+    if settings.history && !transcript.text.trim().is_empty() {
+        let entry = history::Entry {
+            id: history::new_id(),
+            created_at: history::now_millis(),
+            text: transcript.text.clone(),
+            lang: transcript.lang.clone(),
+            pack: settings.pack.clone(),
+            duration: transcript.duration,
+            ms: transcript.ms,
+            source: "app".to_string(),
+            has_audio: false,
+            size: 0,
+            audio_path: None,
+        };
+        let dir = history::dir(&state.data_dir);
+        if let Err(e) = history::save(&dir, entry, audio_copy.as_deref()) {
+            eprintln!("[vox] history: {e}");
+        }
+        history::prune(&dir, settings.history_max as usize);
+    }
+
     Ok(transcript)
 }
 
@@ -388,6 +420,44 @@ fn save_text(state: State<'_, AppState>, text: String) -> Result<String, String>
     let path = dir.join(format!("vox-{}.txt", now_stamp()));
     std::fs::write(&path, text).map_err(|e| format!("err/disk: {e}"))?;
     Ok(path.display().to_string())
+}
+
+#[tauri::command]
+fn history_list(state: State<'_, AppState>) -> Vec<history::Entry> {
+    history::list(&history::dir(&state.data_dir))
+}
+
+#[tauri::command]
+fn history_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    history::delete(&history::dir(&state.data_dir), &id)
+}
+
+#[tauri::command]
+fn history_clear(state: State<'_, AppState>) -> Result<usize, String> {
+    history::clear(&history::dir(&state.data_dir))
+}
+
+#[tauri::command]
+fn history_open(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = history::dir(&state.data_dir);
+    let entry = history::list(&dir)
+        .into_iter()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| "err/not_found".to_string())?;
+    let Some(path) = entry.audio_path else {
+        return Err("err/no_audio".to_string());
+    };
+    app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn copy_text(text: String) -> Result<(), String> {
+    if paste::write_text(&text) {
+        Ok(())
+    } else {
+        Err("err/clipboard".to_string())
+    }
 }
 
 #[tauri::command]
@@ -553,6 +623,11 @@ pub fn run() {
             save_text,
             refresh_icons,
             open_path,
+            history_list,
+            history_delete,
+            history_clear,
+            history_open,
+            copy_text,
             quick_state,
             quick_dictate,
             set_autostart,

@@ -569,6 +569,35 @@ export default function SettingsView({
 
               <div className="row">
                 <div className="row-label">
+                  <b>{t("settings.history")}</b>
+                  <small>{t("settings.historyHint")}</small>
+                </div>
+                <button
+                  className={`switch ${settings.history ? "on" : ""}`}
+                  onClick={() => save({ history: !settings.history })}
+                  aria-label={t("settings.history")}
+                />
+              </div>
+
+              <div className="row">
+                <div className="row-label">
+                  <b>{t("settings.historyMax", { n: String(settings.historyMax) })}</b>
+                  <small>{t("settings.historyMaxHint")}</small>
+                </div>
+                <input
+                  className="range"
+                  type="range"
+                  min={50}
+                  max={1000}
+                  step={50}
+                  value={settings.historyMax}
+                  onChange={(e) => save({ historyMax: Number(e.target.value) })}
+                />
+                <span className="range-val">{settings.historyMax}</span>
+              </div>
+
+              <div className="row">
+                <div className="row-label">
                   <b>{t("settings.modelSection")}</b>
                   <small>{t("settings.modelSectionHint")}</small>
                 </div>
@@ -698,11 +727,11 @@ export default function SettingsView({
               <div className="row">
                 <div className="row-label">
                   <b>{t("settings.folder")}</b>
-                  <small className="mono">{info?.recordingsDir ?? "—"}</small>
+                  <small className="mono">{info?.historyDir ?? "—"}</small>
                 </div>
                 <button
                   className="btn"
-                  onClick={() => info && api.openPath(info.recordingsDir).catch(() => notify(t("error.generic"), true))}
+                  onClick={() => info && api.openPath(info.historyDir).catch(() => notify(t("error.generic"), true))}
                 >
                   <Icon name="folder" size={14} />
                   {t("settings.folder")}

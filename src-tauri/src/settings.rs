@@ -43,6 +43,10 @@ pub struct Settings {
     pub cues: bool,
     /// Personal dictionary applied to every transcript.
     pub dictionary: Vec<Replace>,
+    /// Keep a searchable history of transcripts and clips.
+    pub history: bool,
+    /// Oldest records are pruned beyond this count.
+    pub history_max: u32,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -82,6 +86,8 @@ impl Default for Settings {
             voice_punct: true,
             cues: true,
             dictionary: Vec::new(),
+            history: true,
+            history_max: 500,
         }
     }
 }
@@ -127,6 +133,7 @@ pub fn load(data_dir: &Path) -> Settings {
         settings.dictation = "toggle".to_string();
     }
     settings.silence_ms = settings.silence_ms.clamp(300, 4000);
+    settings.history_max = settings.history_max.clamp(20, 5000);
     if settings.dictionary.len() > 200 {
         settings.dictionary.truncate(200);
     }
