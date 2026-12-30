@@ -1,0 +1,300 @@
+//! Global-hotkey dictation.
+//!
+//! One shortcut — set by the user, `Ctrl+Alt+Space` by default — works from any
+//! application: press to start, speak, press again. The clip goes through the
+//! same recognizer thread the main window uses, then the transcript is typed
+//! into the window that had focus when dictation started.
+//!
+//! The whole flow lives in Rust so it keeps working while the main window is
+//! minimised or hidden in the tray; the overlay window only mirrors the state.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use serde::Serialize;
+use tauri::{AppHandle, Manager};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+
+use crate::audio;
+use crate::paste;
+use crate::worker::Job;
+use crate::AppState;
+
+/// Stop by itself instead of recording forever if the shortcut is forgotten.
+const MAX_SECONDS: f32 = 90.0;
+const MIN_SECONDS: f32 = 0.35;
+
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickStatus {
+    /// idle | recording | thinking | pasted | copied | empty | error
+    pub state: String,
+    pub text: String,
+    pub error: Option<String>,
+}
+
+impl QuickStatus {
+    pub fn idle() -> QuickStatus {
+        QuickStatus {
+            state: "idle".to_string(),
+            text: String::new(),
+            error: None,
+        }
+    }
+}
+
+pub fn is_active() -> bool {
+    ACTIVE.load(Ordering::SeqCst)
+}
+
+pub fn status(state: &AppState) -> QuickStatus {
+    state
+        .quick
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_else(|_| QuickStatus::idle())
+}
+
+fn set_status(app: &AppHandle, status: QuickStatus) {
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(mut slot) = state.quick.lock() {
+            *slot = status;
+        }
+    }
+}
+
+fn set_state(app: &AppHandle, name: &str, text: &str, error: Option<String>) {
+    set_status(
+        app,
+        QuickStatus {
+            state: name.to_string(),
+            text: text.to_string(),
+            error,
+        },
+    );
+}
+
+/// Register `spec` as the dictation shortcut (`""` disables it).
+pub fn set_hotkey(app: &AppHandle, spec: &str) -> Result<(), String> {
+    let shortcuts = app.global_shortcut();
+    let _ = shortcuts.unregister_all();
+    let spec = spec.trim();
+    if spec.is_empty() {
+        return Ok(());
+    }
+    let shortcut: Shortcut = spec.parse().map_err(|e| format!("err/hotkey: {e}"))?;
+    shortcuts.register(shortcut).map_err(|e| format!("err/hotkey: {e}"))
+}
+
+/// Called by the plugin whenever the dictation shortcut is pressed.
+pub fn on_pressed(app: &AppHandle) {
+    toggle(app.clone());
+}
+
+pub fn toggle(app: AppHandle) {
+    if is_active() {
+        std::thread::spawn(move || finish(app));
+    } else {
+        std::thread::spawn(move || begin(app));
+    }
+}
+
+fn begin(app: AppHandle) {
+    let state = match app.try_state::<AppState>() {
+        Some(state) => state,
+        None => return,
+    };
+    if state.recorder.lock().map(|slot| slot.is_some()).unwrap_or(true) {
+        // The main window is already recording — don't fight over the device.
+        return;
+    }
+    let settings = match state.settings() {
+        Ok(settings) => settings,
+        Err(e) => {
+            set_state(&app, "error", "", Some(e));
+            return;
+        }
+    };
+    let device = if settings.mic_device.trim().is_empty() {
+        None
+    } else {
+        Some(settings.mic_device.clone())
+    };
+    let handle = match audio::start(device, settings.mic_gain) {
+        Ok(handle) => handle,
+        Err(e) => {
+            set_state(&app, "error", "", Some(e));
+            return;
+        }
+    };
+    if let Ok(mut slot) = state.recorder.lock() {
+        *slot = Some(handle);
+    }
+    if let Ok(mut target) = state.quick_target.lock() {
+        *target = Some(paste::foreground());
+    }
+    ACTIVE.store(true, Ordering::SeqCst);
+    set_state(&app, "recording", "", None);
+    show_overlay(&app, true);
+
+    // Watchdog: never leave the microphone open forever.
+    let watchdog = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(MAX_SECONDS as u64 + 2));
+        if is_active() {
+            finish(watchdog);
+        }
+    });
+}
+
+fn finish(app: AppHandle) {
+    let state = match app.try_state::<AppState>() {
+        Some(state) => state,
+        None => return,
+    };
+    let handle = match state.recorder.lock() {
+        Ok(mut slot) => slot.take(),
+        Err(_) => None,
+    };
+    let Some(handle) = handle else {
+        ACTIVE.store(false, Ordering::SeqCst);
+        show_overlay(&app, false);
+        return;
+    };
+    ACTIVE.store(false, Ordering::SeqCst);
+    let elapsed = handle.elapsed();
+    set_state(&app, "thinking", "", None);
+
+    let pcm = match handle.finish() {
+        Ok(pcm) => pcm,
+        Err(e) => {
+            set_state(&app, "error", "", Some(e));
+            hide_soon(&app, 1600);
+            return;
+        }
+    };
+    if elapsed < MIN_SECONDS {
+        set_state(&app, "empty", "", None);
+        hide_soon(&app, 900);
+        return;
+    }
+
+    let settings = match state.settings() {
+        Ok(settings) => settings,
+        Err(e) => {
+            set_state(&app, "error", "", Some(e));
+            hide_soon(&app, 1600);
+            return;
+        }
+    };
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    let job = Job {
+        app: app.clone(),
+        pack: settings.pack.clone(),
+        lang: settings.lang.clone(),
+        beam: settings.beam,
+        threads: settings.threads,
+        pcm,
+        reply,
+    };
+    if state.jobs.send(job).is_err() {
+        set_state(&app, "error", "", Some("err/worker".to_string()));
+        hide_soon(&app, 1600);
+        return;
+    }
+    let transcript = match tauri::async_runtime::block_on(answer) {
+        Ok(Ok(transcript)) => transcript,
+        Ok(Err(e)) => {
+            set_state(&app, "error", "", Some(e));
+            hide_soon(&app, 2000);
+            return;
+        }
+        Err(_) => {
+            set_state(&app, "error", "", Some("err/worker".to_string()));
+            hide_soon(&app, 2000);
+            return;
+        }
+    };
+
+    let text = transcript.text.trim().to_string();
+    if text.is_empty() {
+        set_state(&app, "empty", "", None);
+        hide_soon(&app, 900);
+        return;
+    }
+
+    if settings.auto_paste {
+        let target = state.quick_target.lock().ok().and_then(|t| *t).unwrap_or(0);
+        if target != 0 {
+            paste::focus(target);
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        match paste::paste(&text) {
+            Ok(()) => set_state(&app, "pasted", &text, None),
+            Err(e) => {
+                paste::write_text(&text);
+                set_state(&app, "copied", &text, Some(e));
+            }
+        }
+        hide_soon(&app, 1100);
+    } else {
+        paste::write_text(&text);
+        set_state(&app, "copied", &text, None);
+        hide_soon(&app, 1800);
+    }
+}
+
+fn hide_soon(app: &AppHandle, ms: u64) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(ms));
+        if !is_active() {
+            show_overlay(&app, false);
+            set_status(&app, QuickStatus::idle());
+        }
+    });
+}
+
+fn show_overlay(app: &AppHandle, show: bool) {
+    let Some(window) = app.get_webview_window("overlay") else {
+        return;
+    };
+    if !show {
+        let _ = window.hide();
+        return;
+    }
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let scale = monitor.scale_factor();
+        let width = monitor.size().width as f64 / scale;
+        let height = monitor.size().height as f64 / scale;
+        let x = (width - 340.0) / 2.0;
+        let y = height - 88.0 - 84.0;
+        let _ = window.set_position(tauri::LogicalPosition::new(x.max(0.0), y.max(0.0)));
+    }
+    shell_no_activate(&window);
+    let _ = window.show();
+}
+
+/// Keep the overlay out of the focus chain so the user keeps typing where they were.
+#[cfg(target_os = "windows")]
+fn shell_no_activate(window: &tauri::WebviewWindow) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    };
+    if let Ok(hwnd) = window.hwnd() {
+        let raw = hwnd.0;
+        unsafe {
+            let style = GetWindowLongPtrW(raw, GWL_EXSTYLE);
+            SetWindowLongPtrW(
+                raw,
+                GWL_EXSTYLE,
+                style | WS_EX_NOACTIVATE as isize | WS_EX_TOOLWINDOW as isize,
+            );
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn shell_no_activate(_window: &tauri::WebviewWindow) {}

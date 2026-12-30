@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AppInfo, type Catalog, type Settings } from "./bridge";
 import { translate, type TKey, type UiLang } from "./i18n";
-import { applyTheme } from "./theme";
+import { applyTheme, themeById } from "./theme";
+import { errorText } from "./errors";
 import { formatBytes } from "./time";
 import { UPDATE_INTERVAL_MS, useUpdater } from "./updater";
 import Background from "./components/Background";
@@ -23,6 +24,8 @@ const DEFAULT_SETTINGS: Settings = {
   micGain: 1,
   keepAudio: true,
   autoUpdate: true,
+  hotkey: "Ctrl+Alt+Space",
+  autoPaste: true,
 };
 
 export default function App() {
@@ -34,6 +37,7 @@ export default function App() {
   const [dismissed, setDismissed] = useState(false);
   const [ready, setReady] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
+  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
   const { info: updater, check: checkUpdates, install: installUpdate } = useUpdater();
 
   const uiLang: UiLang = settings.uiLang === "fa" ? "fa" : "en";
@@ -57,17 +61,31 @@ export default function App() {
     }
   }, [notify]);
 
-  const save = useCallback(async (patch: Partial<Settings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...patch };
-      api.saveSettings(next).catch(() => undefined);
-      return next;
-    });
-  }, []);
+  // Optimistic: the UI reacts instantly, but a rejected value (e.g. a hotkey
+  // Windows already reserved) rolls back and explains itself.
+  const save = useCallback(
+    async (patch: Partial<Settings>) => {
+      const before = settingsRef.current;
+      const next = { ...before, ...patch };
+      settingsRef.current = next;
+      setSettings(next);
+      try {
+        const saved = await api.saveSettings(next);
+        settingsRef.current = saved;
+        setSettings(saved);
+      } catch (e) {
+        settingsRef.current = before;
+        setSettings(before);
+        notify(errorText(uiLang, e), true);
+      }
+    },
+    [notify, uiLang],
+  );
 
   useEffect(() => {
     (async () => {
       const [loadedSettings, appInfo] = await Promise.all([api.getSettings(), api.appInfo()]);
+      settingsRef.current = loadedSettings;
       setSettings(loadedSettings);
       setInfo(appInfo);
       await reloadCatalog();
@@ -120,7 +138,7 @@ export default function App() {
 
   return (
     <>
-      <Background />
+      <Background motif={themeById(settings.theme).motif} />
       <div className="app">
         <header className="header">
           <div className="brand">

@@ -2,6 +2,8 @@ mod audio;
 mod catalog;
 mod download;
 mod engine;
+mod paste;
+mod quick;
 mod settings;
 mod shell;
 mod worker;
@@ -62,11 +64,15 @@ struct Catalog {
 }
 
 pub struct AppState {
-    data_dir: PathBuf,
-    settings: Mutex<Settings>,
-    recorder: Mutex<Option<RecorderHandle>>,
-    monitor: Mutex<Option<MonitorHandle>>,
-    jobs: mpsc::Sender<Job>,
+    pub(crate) data_dir: PathBuf,
+    pub(crate) settings: Mutex<Settings>,
+    pub(crate) recorder: Mutex<Option<RecorderHandle>>,
+    pub(crate) monitor: Mutex<Option<MonitorHandle>>,
+    pub(crate) jobs: mpsc::Sender<Job>,
+    /// Mirrors the global-hotkey dictation state for the overlay window.
+    pub(crate) quick: Mutex<quick::QuickStatus>,
+    /// Window that had focus when quick dictation started.
+    pub(crate) quick_target: Mutex<Option<isize>>,
 }
 
 impl AppState {
@@ -78,7 +84,7 @@ impl AppState {
         self.data_dir.join("recordings")
     }
 
-    fn settings(&self) -> Result<Settings, String> {
+    pub(crate) fn settings(&self) -> Result<Settings, String> {
         self.settings.lock().map(|s| s.clone()).map_err(|_| "err/state".to_string())
     }
 }
@@ -107,12 +113,53 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
+fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
+    let previous = state.settings().unwrap_or_default();
+    if previous.hotkey.trim() != settings.hotkey.trim() {
+        // Fails loudly (and keeps the old shortcut) if the combination is taken.
+        quick::set_hotkey(&app, &settings.hotkey)?;
+    }
     if let Ok(mut current) = state.settings.lock() {
         *current = settings.clone();
     }
     settings::save(&state.data_dir, &settings)?;
     Ok(settings)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QuickReport {
+    state: String,
+    text: String,
+    error: Option<String>,
+    level: f32,
+    elapsed: f32,
+}
+
+#[tauri::command]
+fn quick_state(state: State<'_, AppState>) -> QuickReport {
+    let status = quick::status(&state);
+    let recorder = state.recorder.lock().ok();
+    let level = recorder
+        .as_ref()
+        .and_then(|slot| slot.as_ref().map(|handle| handle.level()))
+        .unwrap_or(0.0);
+    let elapsed = recorder
+        .as_ref()
+        .and_then(|slot| slot.as_ref().map(|handle| handle.elapsed()))
+        .unwrap_or(0.0);
+    QuickReport {
+        state: status.state,
+        text: status.text,
+        error: status.error,
+        level,
+        elapsed,
+    }
+}
+
+#[tauri::command]
+fn quick_dictate(app: AppHandle) {
+    quick::toggle(app);
 }
 
 #[tauri::command]
@@ -344,12 +391,53 @@ fn open_path(app: AppHandle, path: String) -> Result<(), String> {
     app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::TrayIconBuilder;
+
+    let open = MenuItem::with_id(app, "open", "Open Vox", true, None::<&str>)?;
+    let dictate = MenuItem::with_id(app, "dictate", "Quick dictation", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Vox", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &dictate, &quit])?;
+
+    let mut builder = TrayIconBuilder::with_id("vox")
+        .tooltip("Vox — press the shortcut to dictate")
+        .menu(&menu);
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
+            }
+            "dictate" => quick::toggle(app.clone()),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .build(app)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        quick::on_pressed(app);
+                    }
+                })
+                .build(),
+        )
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -378,13 +466,24 @@ pub fn run() {
             let (jobs, queue) = mpsc::channel::<Job>();
             worker::spawn(models_dir, queue);
 
+            let hotkey = loaded.hotkey.clone();
             app.manage(AppState {
                 data_dir,
                 settings: Mutex::new(loaded),
                 recorder: Mutex::new(None),
                 monitor: Mutex::new(None),
                 jobs,
+                quick: Mutex::new(quick::QuickStatus::idle()),
+                quick_target: Mutex::new(None),
             });
+
+            if let Err(e) = quick::set_hotkey(app.handle(), &hotkey) {
+                eprintln!("[vox] {e}");
+            }
+            if let Some(overlay) = app.get_webview_window("overlay") {
+                let _ = overlay.set_ignore_cursor_events(false);
+            }
+            build_tray(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -407,8 +506,19 @@ pub fn run() {
             is_recording,
             save_text,
             refresh_icons,
-            open_path
+            open_path,
+            quick_state,
+            quick_dictate
         ])
+        .on_window_event(|window, event| {
+            // Keep Vox listening for the dictation shortcut when the window is closed.
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running Vox");
 }

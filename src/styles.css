@@ -1,157 +1,203 @@
 /* ============================================================
-   Vox — glass UI, motion, themes
-   Themes are pure variable swaps on :root[data-theme="…"].
+   Vox — themes
+   Every theme is a variable swap on :root[data-theme="…"].
+   The rule for all of them: one paper, one ink, one accent, one
+   hairline. Saturation stays low so the interface reads calm and
+   expensive rather than neon; personality comes from the single
+   ornament layer (see components/Motif.tsx), not from colour.
    ============================================================ */
 
 :root,
 [data-theme="aurora"] {
-  --bg: #06070c;
-  --bg-2: #0a0e1a;
-  --blob-1: rgba(124, 92, 255, 0.55);
-  --blob-2: rgba(35, 213, 230, 0.34);
-  --blob-3: rgba(79, 124, 255, 0.3);
-  --accent: #8b6bff;
-  --accent-2: #2ad6e8;
-  --accent-soft: rgba(124, 92, 255, 0.18);
-  --accent-ring: rgba(124, 92, 255, 0.25);
-  --glow: rgba(124, 92, 255, 0.55);
-  --on-accent: #08060f;
-  --text: #f3f5fb;
-  --muted: #9aa4bb;
-  --faint: #6d7689;
-  --glass: rgba(255, 255, 255, 0.055);
-  --glass-2: rgba(255, 255, 255, 0.09);
-  --line: rgba(255, 255, 255, 0.1);
-  --line-2: rgba(255, 255, 255, 0.2);
-  --hair: rgba(255, 255, 255, 0.1);
-  --header: rgba(6, 7, 12, 0.62);
-  --nav-bg: rgba(255, 255, 255, 0.05);
-  --shadow: 0 30px 70px rgba(0, 0, 0, 0.5);
-  --shadow-soft: 0 16px 40px rgba(0, 0, 0, 0.32);
-  --ok: #37d99a;
-  --danger: #ff5c7a;
-  --warn: #ffb26b;
-  --grain: 0.045;
+  --bg: #0a0c13;
+  --bg-2: #0e1220;
+  --blob-1: rgba(125, 140, 240, 0.3);
+  --blob-2: rgba(95, 184, 201, 0.17);
+  --blob-3: rgba(90, 110, 190, 0.14);
+  --accent: #8e9bff;
+  --accent-2: #6ec4d4;
+  --accent-soft: rgba(142, 155, 255, 0.14);
+  --accent-ring: rgba(142, 155, 255, 0.22);
+  --glow: rgba(125, 140, 240, 0.34);
+  --on-accent: #0a0c13;
+  --text: #edf0f7;
+  --muted: #9aa2b6;
+  --faint: #6b7285;
+  --glass: rgba(255, 255, 255, 0.04);
+  --glass-2: rgba(255, 255, 255, 0.07);
+  --line: rgba(255, 255, 255, 0.085);
+  --line-2: rgba(255, 255, 255, 0.16);
+  --hair: rgba(255, 255, 255, 0.07);
+  --header: rgba(10, 12, 19, 0.72);
+  --nav-bg: rgba(255, 255, 255, 0.04);
+  --shadow: 0 28px 60px rgba(4, 6, 14, 0.55);
+  --shadow-soft: 0 14px 34px rgba(4, 6, 14, 0.34);
+  --ok: #5fc9a2;
+  --danger: #e8778b;
+  --warn: #d9a76a;
+  --grain: 0.032;
+  --motif-ink: #cfd6f7;
+  --motif-alpha: 0.1;
 }
 
 [data-theme="ember"] {
-  --bg: #0a0506;
-  --bg-2: #170a0c;
-  --blob-1: rgba(255, 122, 61, 0.5);
-  --blob-2: rgba(255, 45, 120, 0.34);
-  --blob-3: rgba(255, 90, 45, 0.28);
-  --accent: #ff8a3d;
-  --accent-2: #ff3d7f;
-  --accent-soft: rgba(255, 122, 61, 0.18);
-  --accent-ring: rgba(255, 122, 61, 0.26);
-  --glow: rgba(255, 90, 61, 0.55);
-  --on-accent: #150607;
-  --text: #fdf3f1;
-  --muted: #bd9c99;
-  --faint: #8a6f6d;
-  --glass: rgba(255, 255, 255, 0.055);
-  --glass-2: rgba(255, 255, 255, 0.09);
-  --line: rgba(255, 220, 210, 0.11);
-  --line-2: rgba(255, 220, 210, 0.22);
-  --hair: rgba(255, 255, 255, 0.1);
-  --header: rgba(10, 5, 6, 0.62);
-  --nav-bg: rgba(255, 255, 255, 0.05);
-  --shadow: 0 30px 70px rgba(0, 0, 0, 0.5);
-  --shadow-soft: 0 16px 40px rgba(0, 0, 0, 0.32);
-  --ok: #4bdca0;
-  --danger: #ff4d6d;
-  --warn: #ffc46b;
-  --grain: 0.05;
+  --bg: #12100e;
+  --bg-2: #191512;
+  --blob-1: rgba(217, 154, 108, 0.24);
+  --blob-2: rgba(184, 115, 92, 0.16);
+  --blob-3: rgba(160, 120, 90, 0.12);
+  --accent: #d99a6c;
+  --accent-2: #b8735c;
+  --accent-soft: rgba(217, 154, 108, 0.14);
+  --accent-ring: rgba(217, 154, 108, 0.22);
+  --glow: rgba(217, 154, 108, 0.3);
+  --on-accent: #14100d;
+  --text: #f2ece6;
+  --muted: #b3a49a;
+  --faint: #837568;
+  --glass: rgba(255, 245, 235, 0.04);
+  --glass-2: rgba(255, 245, 235, 0.075);
+  --line: rgba(255, 235, 220, 0.1);
+  --line-2: rgba(255, 235, 220, 0.18);
+  --hair: rgba(255, 235, 220, 0.08);
+  --header: rgba(18, 16, 14, 0.72);
+  --nav-bg: rgba(255, 245, 235, 0.045);
+  --shadow: 0 28px 60px rgba(10, 7, 5, 0.55);
+  --shadow-soft: 0 14px 34px rgba(10, 7, 5, 0.34);
+  --ok: #97c08b;
+  --danger: #d9736f;
+  --warn: #d9a76a;
+  --grain: 0.038;
+  --motif-ink: #e8c9a8;
+  --motif-alpha: 0.09;
 }
 
 [data-theme="mint"] {
-  --bg: #03100d;
-  --bg-2: #04171a;
-  --blob-1: rgba(46, 230, 168, 0.42);
-  --blob-2: rgba(70, 180, 255, 0.32);
-  --blob-3: rgba(15, 214, 192, 0.28);
-  --accent: #2ee6a8;
-  --accent-2: #46b4ff;
-  --accent-soft: rgba(46, 230, 168, 0.16);
-  --accent-ring: rgba(46, 230, 168, 0.24);
-  --glow: rgba(46, 230, 168, 0.45);
-  --on-accent: #04100c;
-  --text: #edfaf5;
-  --muted: #8fb3a9;
-  --faint: #63857c;
-  --glass: rgba(255, 255, 255, 0.05);
-  --glass-2: rgba(255, 255, 255, 0.085);
-  --line: rgba(190, 255, 235, 0.1);
-  --line-2: rgba(190, 255, 235, 0.2);
-  --hair: rgba(255, 255, 255, 0.1);
-  --header: rgba(3, 16, 13, 0.62);
-  --nav-bg: rgba(255, 255, 255, 0.05);
-  --shadow: 0 30px 70px rgba(0, 0, 0, 0.48);
-  --shadow-soft: 0 16px 40px rgba(0, 0, 0, 0.3);
-  --ok: #2ee6a8;
-  --danger: #ff6b8a;
-  --warn: #ffc46b;
-  --grain: 0.05;
+  --bg: #0a1211;
+  --bg-2: #0d1817;
+  --blob-1: rgba(127, 195, 168, 0.24);
+  --blob-2: rgba(127, 168, 201, 0.15);
+  --blob-3: rgba(110, 160, 140, 0.12);
+  --accent: #7fc3a8;
+  --accent-2: #7fa8c9;
+  --accent-soft: rgba(127, 195, 168, 0.13);
+  --accent-ring: rgba(127, 195, 168, 0.2);
+  --glow: rgba(127, 195, 168, 0.28);
+  --on-accent: #08110f;
+  --text: #e9f2ee;
+  --muted: #93a9a2;
+  --faint: #68807a;
+  --glass: rgba(255, 255, 255, 0.04);
+  --glass-2: rgba(255, 255, 255, 0.07);
+  --line: rgba(220, 245, 235, 0.085);
+  --line-2: rgba(220, 245, 235, 0.16);
+  --hair: rgba(220, 245, 235, 0.07);
+  --header: rgba(10, 18, 17, 0.72);
+  --nav-bg: rgba(255, 255, 255, 0.04);
+  --shadow: 0 28px 60px rgba(3, 10, 8, 0.55);
+  --shadow-soft: 0 14px 34px rgba(3, 10, 8, 0.34);
+  --ok: #6fc79f;
+  --danger: #dd8188;
+  --warn: #d3b478;
+  --grain: 0.03;
+  --motif-ink: #b6dcc9;
+  --motif-alpha: 0.1;
 }
 
 [data-theme="onyx"] {
-  --bg: #070709;
-  --bg-2: #0f0f13;
-  --blob-1: rgba(233, 234, 242, 0.16);
-  --blob-2: rgba(139, 144, 168, 0.22);
-  --blob-3: rgba(255, 255, 255, 0.08);
-  --accent: #e9eaf2;
-  --accent-2: #9aa1b8;
-  --accent-soft: rgba(233, 234, 242, 0.1);
-  --accent-ring: rgba(233, 234, 242, 0.18);
-  --glow: rgba(233, 234, 242, 0.28);
-  --on-accent: #0a0a0d;
-  --text: #f4f4f7;
-  --muted: #a4a8b8;
-  --faint: #71757f;
-  --glass: rgba(255, 255, 255, 0.05);
-  --glass-2: rgba(255, 255, 255, 0.09);
-  --line: rgba(255, 255, 255, 0.11);
-  --line-2: rgba(255, 255, 255, 0.22);
-  --hair: rgba(255, 255, 255, 0.12);
-  --header: rgba(7, 7, 9, 0.66);
-  --nav-bg: rgba(255, 255, 255, 0.05);
-  --shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
-  --shadow-soft: 0 16px 40px rgba(0, 0, 0, 0.36);
-  --ok: #cfe9d9;
-  --danger: #ff6b83;
-  --warn: #e8d5a8;
-  --grain: 0.06;
+  --bg: #0b0b0d;
+  --bg-2: #121216;
+  --blob-1: rgba(214, 216, 226, 0.16);
+  --blob-2: rgba(154, 160, 178, 0.12);
+  --blob-3: rgba(120, 126, 140, 0.1);
+  --accent: #d7d9e2;
+  --accent-2: #9aa0b2;
+  --accent-soft: rgba(215, 217, 226, 0.09);
+  --accent-ring: rgba(215, 217, 226, 0.16);
+  --glow: rgba(215, 217, 226, 0.2);
+  --on-accent: #0b0b0d;
+  --text: #f0f1f5;
+  --muted: #a0a3ae;
+  --faint: #71747e;
+  --glass: rgba(255, 255, 255, 0.035);
+  --glass-2: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.15);
+  --hair: rgba(255, 255, 255, 0.06);
+  --header: rgba(11, 11, 13, 0.75);
+  --nav-bg: rgba(255, 255, 255, 0.035);
+  --shadow: 0 28px 60px rgba(0, 0, 0, 0.6);
+  --shadow-soft: 0 14px 34px rgba(0, 0, 0, 0.38);
+  --ok: #8fc7a8;
+  --danger: #e08a94;
+  --warn: #d6b98c;
+  --grain: 0.04;
+  --motif-ink: #e6e8ef;
+  --motif-alpha: 0.07;
+}
+
+[data-theme="noel"] {
+  --bg: #0c1512;
+  --bg-2: #101d18;
+  --blob-1: rgba(143, 191, 163, 0.22);
+  --blob-2: rgba(200, 139, 139, 0.14);
+  --blob-3: rgba(214, 196, 160, 0.1);
+  --accent: #8fbfa3;
+  --accent-2: #c88b8b;
+  --accent-soft: rgba(143, 191, 163, 0.13);
+  --accent-ring: rgba(143, 191, 163, 0.2);
+  --glow: rgba(143, 191, 163, 0.26);
+  --on-accent: #08120e;
+  --text: #f1efe7;
+  --muted: #a8b1a6;
+  --faint: #79837a;
+  --glass: rgba(255, 252, 244, 0.045);
+  --glass-2: rgba(255, 252, 244, 0.08);
+  --line: rgba(240, 240, 228, 0.09);
+  --line-2: rgba(240, 240, 228, 0.17);
+  --hair: rgba(240, 240, 228, 0.075);
+  --header: rgba(12, 21, 18, 0.72);
+  --nav-bg: rgba(255, 252, 244, 0.045);
+  --shadow: 0 28px 60px rgba(3, 9, 7, 0.58);
+  --shadow-soft: 0 14px 34px rgba(3, 9, 7, 0.36);
+  --ok: #8fc7a0;
+  --danger: #d98b8b;
+  --warn: #d6b98c;
+  --grain: 0.034;
+  --motif-ink: #dfe9dd;
+  --motif-alpha: 0.13;
 }
 
 [data-theme="porcelain"] {
-  --bg: #e9ecf4;
-  --bg-2: #f7f8fc;
-  --blob-1: rgba(91, 75, 255, 0.24);
-  --blob-2: rgba(18, 181, 201, 0.22);
-  --blob-3: rgba(122, 92, 255, 0.16);
-  --accent: #5b4bff;
-  --accent-2: #12b5c9;
-  --accent-soft: rgba(91, 75, 255, 0.1);
-  --accent-ring: rgba(91, 75, 255, 0.18);
-  --glow: rgba(91, 75, 255, 0.34);
-  --on-accent: #ffffff;
-  --text: #161922;
-  --muted: #5a6175;
-  --faint: #868da1;
-  --glass: rgba(255, 255, 255, 0.6);
-  --glass-2: rgba(255, 255, 255, 0.85);
-  --line: rgba(20, 26, 45, 0.09);
-  --line-2: rgba(20, 26, 45, 0.18);
-  --hair: rgba(255, 255, 255, 0.85);
-  --header: rgba(247, 248, 252, 0.7);
-  --nav-bg: rgba(255, 255, 255, 0.7);
-  --shadow: 0 26px 60px rgba(30, 40, 80, 0.14);
-  --shadow-soft: 0 14px 34px rgba(30, 40, 80, 0.1);
-  --ok: #12a870;
-  --danger: #e13b5c;
-  --warn: #d08514;
-  --grain: 0.03;
+  --bg: #ecedf1;
+  --bg-2: #f6f7fa;
+  --blob-1: rgba(78, 95, 128, 0.13);
+  --blob-2: rgba(140, 115, 97, 0.1);
+  --blob-3: rgba(120, 130, 150, 0.08);
+  --accent: #4e5f80;
+  --accent-2: #8c7361;
+  --accent-soft: rgba(78, 95, 128, 0.09);
+  --accent-ring: rgba(78, 95, 128, 0.16);
+  --glow: rgba(78, 95, 128, 0.16);
+  --on-accent: #f7f8fa;
+  --text: #1d2130;
+  --muted: #616778;
+  --faint: #8b90a0;
+  --glass: rgba(255, 255, 255, 0.55);
+  --glass-2: rgba(255, 255, 255, 0.78);
+  --line: rgba(29, 33, 48, 0.1);
+  --line-2: rgba(29, 33, 48, 0.2);
+  --hair: rgba(29, 33, 48, 0.08);
+  --header: rgba(247, 248, 251, 0.78);
+  --nav-bg: rgba(255, 255, 255, 0.6);
+  --shadow: 0 24px 50px rgba(35, 42, 60, 0.12);
+  --shadow-soft: 0 12px 28px rgba(35, 42, 60, 0.08);
+  --ok: #3f8f6d;
+  --danger: #b4485c;
+  --warn: #9b7333;
+  --grain: 0.02;
+  --motif-ink: #2b3350;
+  --motif-alpha: 0.07;
 }
 
 :root {
@@ -270,6 +316,29 @@ select {
   inset-inline-start: 22vw;
   background: var(--blob-3);
   animation: drift-c 38s ease-in-out infinite;
+}
+
+.motif {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--motif-ink);
+  opacity: var(--motif-alpha);
+  pointer-events: none;
+  mask-image: radial-gradient(125% 110% at 50% 0%, #000 22%, transparent 82%);
+  -webkit-mask-image: radial-gradient(125% 110% at 50% 0%, #000 22%, transparent 82%);
+}
+
+.vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(130% 105% at 50% -10%, transparent 40%, rgba(0, 0, 0, 0.34) 100%);
+}
+
+[data-theme="porcelain"] .vignette {
+  background: radial-gradient(130% 105% at 50% -10%, transparent 45%, rgba(30, 38, 56, 0.07) 100%);
 }
 
 .grain {
@@ -1379,6 +1448,8 @@ select {
 }
 
 .theme-chip {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -1413,8 +1484,58 @@ select {
 }
 
 .theme-chip b {
+  position: relative;
   font-size: 12.5px;
   font-weight: 650;
+}
+
+/* the theme's own ornament, mini — shows what each palette actually brings */
+.chip-motif {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--text);
+  opacity: 0.14;
+  pointer-events: none;
+  mask-image: linear-gradient(120deg, #000 10%, transparent 78%);
+  -webkit-mask-image: linear-gradient(120deg, #000 10%, transparent 78%);
+}
+
+.theme-chip.active .chip-motif {
+  opacity: 0.22;
+}
+
+.keys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  background: var(--glass-2);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+.key.muted {
+  color: var(--faint);
+  border-style: dashed;
+  border-bottom-width: 1px;
 }
 
 .theme-chip .check {

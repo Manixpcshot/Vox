@@ -25,6 +25,15 @@ pub struct Settings {
     pub keep_audio: bool,
     /// Check GitHub releases on startup.
     pub auto_update: bool,
+    /// Global shortcut that starts/stops dictation from any app ("" disables it).
+    pub hotkey: String,
+    /// Type the transcript into the window that had focus when dictation started.
+    pub auto_paste: bool,
+}
+
+/// Shortcut used until the user picks their own.
+pub fn default_hotkey() -> String {
+    "Ctrl+Alt+Space".to_string()
 }
 
 impl Default for Settings {
@@ -44,6 +53,8 @@ impl Default for Settings {
             mic_gain: 1.0,
             keep_audio: true,
             auto_update: true,
+            hotkey: default_hotkey(),
+            auto_paste: true,
         }
     }
 }
@@ -66,8 +77,15 @@ pub fn load(data_dir: &Path) -> Settings {
     if settings.ui_lang != "fa" {
         settings.ui_lang = "en".to_string();
     }
-    if !matches!(settings.theme.as_str(), "aurora" | "ember" | "mint" | "onyx" | "porcelain") {
+    if !matches!(
+        settings.theme.as_str(),
+        "aurora" | "ember" | "mint" | "onyx" | "noel" | "porcelain"
+    ) {
         settings.theme = "aurora".to_string();
+    }
+    settings.hotkey = settings.hotkey.trim().chars().take(64).collect();
+    if settings.hotkey.is_empty() {
+        settings.hotkey = default_hotkey();
     }
     settings
 }
