@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AppInfo, type Inputs, type Settings } from "../bridge";
 import { translate, type TKey, type UiLang } from "../i18n";
 import { errorText } from "../errors";
 import { THEMES } from "../theme";
+import Motif from "./Motif";
 import { formatBytes, relativeTime } from "../time";
 import type { UpdaterInfo } from "../updater";
 import { Icon } from "./Icons";
@@ -36,6 +37,8 @@ export default function SettingsView({
   const [testing, setTesting] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [showNotes, setShowNotes] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const captureTimer = useRef<number | undefined>(undefined);
   const t = (key: TKey, vars?: Record<string, string>) => translate(lang, key, vars);
 
   useEffect(() => {
@@ -93,6 +96,43 @@ export default function SettingsView({
     },
     [save, testing, settings.micDevice, settings.micGain],
   );
+
+  // Capture the next physical key combination as the dictation shortcut.
+  useEffect(() => {
+    if (!capturing) return;
+    const onKey = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") {
+        setCapturing(false);
+        return;
+      }
+      const code = event.code;
+      if (/^(Control|Alt|Shift|Meta)(Left|Right)$/.test(code)) return;
+      const mods: string[] = [];
+      if (event.ctrlKey) mods.push("Ctrl");
+      if (event.altKey) mods.push("Alt");
+      if (event.shiftKey) mods.push("Shift");
+      if (event.metaKey) mods.push("Super");
+      const isFunctionKey = /^F\d{1,2}$/.test(code);
+      if (mods.length === 0 && !isFunctionKey) {
+        notify(t("settings.hotkeyNeedsMod"), true);
+        return;
+      }
+      setCapturing(false);
+      window.clearTimeout(captureTimer.current);
+      void save({ hotkey: [...mods, code].join("+") });
+    };
+    window.addEventListener("keydown", onKey, true);
+    // Safety: never stay stuck in capture mode.
+    captureTimer.current = window.setTimeout(() => setCapturing(false), 12000);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.clearTimeout(captureTimer.current);
+    };
+  }, [capturing, save, notify, t]);
+
+  const shortcutKeys = settings.hotkey ? settings.hotkey.split("+") : [];
 
   const refreshIcons = async () => {
     try {
@@ -214,6 +254,68 @@ export default function SettingsView({
         </div>
       </div>
 
+      {/* ---------------- quick dictation ---------------- */}
+      <div className="glass" style={{ padding: "6px 20px 14px" }}>
+        <div className="row">
+          <div className="row-label">
+            <b>
+              {t("settings.quick")}
+              <span className="row-icon">
+                <Icon name="sparkles" size={13} />
+              </span>
+            </b>
+            <small>{t("settings.quickHint")}</small>
+          </div>
+          <div className="upd-actions">
+            <button className={`btn ${capturing ? "primary" : ""}`} onClick={() => setCapturing((v) => !v)}>
+              <Icon name="wave" size={14} />
+              {capturing ? t("settings.hotkeyRecording") : t("settings.hotkeyChange")}
+            </button>
+            <button className="btn" onClick={() => api.quickDictate()} title={t("settings.quickTest")}>
+              <Icon name="mic" size={14} />
+              {t("settings.quickTest")}
+            </button>
+          </div>
+        </div>
+
+        <div className="row">
+          <div className="row-label">
+            <b>{t("settings.hotkey")}</b>
+            <small>{t("settings.trayHint")}</small>
+          </div>
+          <div className="keys">
+            {shortcutKeys.length === 0 ? (
+              <span className="key muted">—</span>
+            ) : (
+              shortcutKeys.map((key, index) => (
+                <kbd className="key" key={`${key}-${index}`}>
+                  {key.replace(/^Key/, "").replace(/^Digit/, "")}
+                </kbd>
+              ))
+            )}
+            <button
+              className="btn ghost"
+              onClick={() => save({ hotkey: "Ctrl+Alt+Space" })}
+              title={t("settings.hotkeyReset")}
+            >
+              <Icon name="refresh" size={13} />
+            </button>
+          </div>
+        </div>
+
+        <div className="row">
+          <div className="row-label">
+            <b>{t("settings.autoPaste")}</b>
+            <small>{t("settings.autoPasteHint")}</small>
+          </div>
+          <button
+            className={`switch ${settings.autoPaste ? "on" : ""}`}
+            onClick={() => save({ autoPaste: !settings.autoPaste })}
+            aria-label={t("settings.autoPaste")}
+          />
+        </div>
+      </div>
+
       {/* ---------------- updates ---------------- */}
       <div className="glass" style={{ padding: "6px 20px 14px" }}>
         <div className="row">
@@ -312,7 +414,8 @@ export default function SettingsView({
                 className={`theme-chip ${settings.theme === theme.id ? "active" : ""}`}
                 onClick={() => save({ theme: theme.id })}
               >
-                <div style={{ display: "flex", width: "100%", alignItems: "center" }}>
+                <Motif id={theme.motif} className="chip-motif" uid={`chip-${theme.id}`} />
+                <div style={{ display: "flex", width: "100%", alignItems: "center", position: "relative" }}>
                   <span className="theme-dots">
                     {theme.swatch.map((color) => (
                       <i key={color} style={{ background: color }} />

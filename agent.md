@@ -26,6 +26,7 @@ version every attempt, tags are immutable).
 | Models | Language packs downloaded at runtime from `TelegramMessenger/TinyASR` on Hugging Face |
 | Updates | `tauri-plugin-updater` → `https://github.com/Manixpcshot/Vox/releases/latest/download/latest.json` |
 | Microphone | `cpal` (WASAPI) capture thread; device chosen by name, input gain 0.25–4× applied at capture |
+| Quick dictation | `tauri-plugin-global-shortcut` (`Ctrl+Alt+Space`, user-editable) → record → same worker thread → clipboard + `Ctrl+V` into the window that had focus |
 | UI languages | **English (default)**, **Persian/فارسی (second, RTL)** |
 | Licence | GPL-3.0-or-later (required: tinyasr and its models are GPL-3.0) |
 
@@ -57,7 +58,9 @@ src/                      frontend (React + TS)
   components/Icons.tsx    the whole inline SVG icon set (no icon fonts, no network)
   components/Background.tsx    drifting aurora blobs + grain layer
   main.tsx                mounts React and the three bundled variable fonts
-  theme.ts                the 5 themes (aurora, ember, mint, onyx, porcelain)
+  theme.ts                the 6 themes + which ornament each one wears
+  components/Motif.tsx    one SVG pattern per theme, drawn behind the glass
+  overlay.tsx + overlay.html   the floating dictation pill (second Vite entry)
   updater.ts              update state machine (check → available → download → install)
   time.ts                 relative timestamps + byte formatting for the settings page
   bridge.ts               typed wrappers over every Tauri command
@@ -80,6 +83,25 @@ src-tauri/
 scripts/release.sh             the release skill in executable form
 scripts/bump-version.mjs       syncs version across package.json / tauri.conf.json / Cargo.toml
 ```
+
+Quick dictation invariants:
+
+- The whole cycle lives in Rust (`quick.rs`), so it keeps working with the window minimised or
+  hidden in the tray. The overlay window only *mirrors* state through `quick_state`.
+- `ACTIVE` = recording, `BUSY` = transcribing/pasting. Never start a cycle while `BUSY`, never
+  take the recorder handle when the main window owns it.
+- The overlay is created hidden at startup and is given `WS_EX_NOACTIVATE`, so showing it never
+  steals focus from the app the user is typing in. Paste restores the previous clipboard text.
+- `set_hotkey` re-registers and, if Windows rejects the combination, puts the old one back and
+  returns an error — the settings page then rolls back and shows why.
+- Closing the main window hides it instead of exiting (tray has Quit). Watchdog stops a forgotten
+  recording after ~90 s.
+
+Themes:
+
+- Palette rule: one paper, one ink, one accent, one hairline, low saturation. Personality comes
+  from `components/Motif.tsx` (stars, rays, contours, mesh, snow, paper) at 7–13 % opacity, never
+  from more colour. `Noel` is the seasonal one: pine paper, muted berry accent, snowflakes.
 
 Mic + updater invariants:
 

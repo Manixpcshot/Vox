@@ -11,6 +11,8 @@ export type Settings = {
   micGain: number;
   keepAudio: boolean;
   autoUpdate: boolean;
+  hotkey: string;
+  autoPaste: boolean;
 };
 
 export type Pack = {
@@ -56,6 +58,14 @@ export type PartialEvent = { text: string };
 
 export type Inputs = { devices: string[]; default: string | null };
 
+export type QuickState = {
+  state: string;
+  text: string;
+  error: string | null;
+  level: number;
+  elapsed: number;
+};
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   getSettings: () => invoke<Settings>("get_settings"),
@@ -76,4 +86,6 @@ export const api = {
   openPath: (path: string) => invoke<void>("open_path", { path }),
   refreshIcons: () => invoke<void>("refresh_icons"),
   saveText: (text: string) => invoke<string>("save_text", { text }),
+  quickState: () => invoke<QuickState>("quick_state"),
+  quickDictate: () => invoke<void>("quick_dictate"),
 };

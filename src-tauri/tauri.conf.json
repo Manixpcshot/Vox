@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Vox",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "identifier": "io.github.manixpcshot.vox",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -21,6 +21,21 @@
         "resizable": true,
         "center": true,
         "backgroundColor": "#07080c"
+      },
+      {
+        "label": "overlay",
+        "url": "overlay.html",
+        "title": "Vox dictation",
+        "width": 340,
+        "height": 88,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "visible": false
       }
     ],
     "security": {
