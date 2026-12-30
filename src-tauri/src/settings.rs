@@ -31,6 +31,24 @@ pub struct Settings {
     pub auto_paste: bool,
     /// False only until the welcome flow has been completed once.
     pub onboarded: bool,
+    /// Global shortcut behaviour: "toggle" (press twice) or "hold" (hold to talk).
+    pub dictation: String,
+    /// Stop automatically once the speaker goes quiet.
+    pub auto_stop: bool,
+    /// How much silence ends a take, in milliseconds.
+    pub silence_ms: u32,
+    /// Turn spoken words like "comma" into real punctuation.
+    pub voice_punct: bool,
+    /// Soft chime when a take starts and ends.
+    pub cues: bool,
+    /// Personal dictionary applied to every transcript.
+    pub dictionary: Vec<Replace>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Replace {
+    pub from: String,
+    pub to: String,
 }
 
 /// Shortcut used until the user picks their own.
@@ -58,6 +76,12 @@ impl Default for Settings {
             hotkey: default_hotkey(),
             auto_paste: true,
             onboarded: false,
+            dictation: "toggle".to_string(),
+            auto_stop: true,
+            silence_ms: 900,
+            voice_punct: true,
+            cues: true,
+            dictionary: Vec::new(),
         }
     }
 }
@@ -99,6 +123,18 @@ pub fn load(data_dir: &Path) -> Settings {
     ) {
         settings.theme = "aurora".to_string();
     }
+    if settings.dictation != "hold" {
+        settings.dictation = "toggle".to_string();
+    }
+    settings.silence_ms = settings.silence_ms.clamp(300, 4000);
+    if settings.dictionary.len() > 200 {
+        settings.dictionary.truncate(200);
+    }
+    for rule in &mut settings.dictionary {
+        rule.from = rule.from.trim().chars().take(64).collect();
+        rule.to = rule.to.chars().take(64).collect();
+    }
+    settings.dictionary.retain(|rule| !rule.from.is_empty());
     settings.hotkey = settings.hotkey.trim().chars().take(64).collect();
     if settings.hotkey.is_empty() {
         settings.hotkey = default_hotkey();

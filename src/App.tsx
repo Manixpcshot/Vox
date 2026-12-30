@@ -30,6 +30,12 @@ const DEFAULT_SETTINGS: Settings = {
   hotkey: "Ctrl+Alt+Space",
   autoPaste: true,
   onboarded: true,
+  dictation: "toggle",
+  autoStop: true,
+  silenceMs: 900,
+  voicePunct: true,
+  cues: true,
+  dictionary: [],
 };
 
 export default function App() {
