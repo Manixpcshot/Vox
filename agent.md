@@ -110,6 +110,23 @@ History invariants:
   the folder. Audio playback in the UI uses the asset protocol (`$APPDATA/**` scope), not byte
   transfer over IPC.
 
+Live mode invariants (Settings → Live, first section):
+
+- One press opens a session, one press closes it. `dictation == "hold"` is bypassed while `live` is
+  on (`on_hotkey` treats the release as meaningless); picking "hold" in Settings switches live off and
+  turning live on sets the mode back to "toggle".
+- The recorder is never stopped between phrases: `RecorderHandle::drain()` hands out 16 kHz audio
+  since the last call, so a phrase can be recognised while the next one is spoken. Never reintroduce
+  a stop/start per phrase — it drops the first syllable of every phrase.
+- A phrase closes on `live_pause` of silence (default 650 ms) or at `MAX_PHRASE` (9 s) and is pasted
+  into the focused window, so text appears as the user keeps talking. Silence is trimmed before
+  recognition; phrases under 0.5 s or that come back empty are dropped.
+- `finish()` must **not** transcribe a live session: it only clears `ACTIVE`, and the live loop
+  flushes the last phrase, takes the recorder, writes one history entry (`source: "live"`, whole
+  session as its clip) and re-arms `BUSY` while it does.
+- A session ends by itself after `live_idle` seconds of silence (default 25 s) and never runs past
+  `MAX_LIVE_SECONDS` (10 min) — that cap is what keeps the whole-session audio buffer bounded.
+
 Dictation invariants:
 
 - **Windows repeats `WM_HOTKEY` while the key is held.** `HELD` (an `AtomicBool` latch set on the
