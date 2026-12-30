@@ -109,6 +109,9 @@ const en = {
   "quick.copied": "Copied to clipboard",
   "quick.empty": "Nothing heard",
   "quick.failed": "Dictation failed",
+  "quick.hintHold": "release to send",
+  "quick.hintPress": "press {k} again to stop",
+  "quick.hintPause": "stops when you pause",
 
   "settings.quick": "Quick dictation",
   "settings.dictMode": "Shortcut behaviour",
@@ -313,6 +316,9 @@ const fa: Record<keyof typeof en, string> = {
   "quick.copied": "در کلیپ‌بورد کپی شد",
   "quick.empty": "چیزی شنیده نشد",
   "quick.failed": "دیکته انجام نشد",
+  "quick.hintHold": "برای ارسال رها کن",
+  "quick.hintPress": "برای پایان {k} را دوباره بزن",
+  "quick.hintPause": "با سکوت تمام می‌شود",
 
   "settings.quick": "دیکتهٔ سریع",
   "settings.dictMode": "رفتار شورت‌کات",
