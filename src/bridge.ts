@@ -22,6 +22,8 @@ export type Settings = {
   voicePunct: boolean;
   cues: boolean;
   dictionary: ReplaceRule[];
+  history: boolean;
+  historyMax: number;
 };
 
 export type Pack = {
@@ -52,6 +54,21 @@ export type AppInfo = {
   version: string;
   modelsDir: string;
   recordingsDir: string;
+  historyDir: string;
+};
+
+export type HistoryEntry = {
+  id: string;
+  createdAt: number;
+  text: string;
+  lang: string;
+  pack: string;
+  duration: number;
+  ms: number;
+  source: string;
+  hasAudio: boolean;
+  size: number;
+  audioPath?: string | null;
 };
 
 export type DownloadEvent = {
@@ -95,6 +112,11 @@ export const api = {
   openPath: (path: string) => invoke<void>("open_path", { path }),
   refreshIcons: () => invoke<void>("refresh_icons"),
   saveText: (text: string) => invoke<string>("save_text", { text }),
+  historyList: () => invoke<HistoryEntry[]>("history_list"),
+  historyDelete: (id: string) => invoke<void>("history_delete", { id }),
+  historyClear: () => invoke<number>("history_clear"),
+  historyOpen: (id: string) => invoke<void>("history_open", { id }),
+  copyText: (text: string) => invoke<void>("copy_text", { text }),
   quickState: () => invoke<QuickState>("quick_state"),
   quickDictate: () => invoke<void>("quick_dictate"),
   setAutostart: (enabled: boolean) => invoke<void>("set_autostart", { enabled }),

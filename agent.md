@@ -99,6 +99,17 @@ Window & first run:
   → model → shortcut/startup → ready. `settings::load` marks an existing `settings.json` **without**
   the field as onboarded, so upgrades never see it again.
 
+History invariants:
+
+- `<data dir>/history/<id>.json` (metadata + text) next to `<id>.wav` (when `keepAudio`). **No index
+  file** — the folder is the database, so it can be browsed, copied or pruned by hand; `list()`
+  reconciles `hasAudio`/`size` with what is really on disk.
+- Both paths write here: `stop_recording` (source `app`) and `quick::finish_inner` (source `hotkey`).
+  `prune()` keeps `history_max` (20–5000) newest entries and deletes the rest.
+- Ids are epoch milliseconds, and `delete()` only accepts `[0-9-_]`, so a request can never escape
+  the folder. Audio playback in the UI uses the asset protocol (`$APPDATA/**` scope), not byte
+  transfer over IPC.
+
 Dictation invariants:
 
 - **Windows repeats `WM_HOTKEY` while the key is held.** `HELD` (an `AtomicBool` latch set on the

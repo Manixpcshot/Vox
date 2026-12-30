@@ -10,11 +10,12 @@ import Background from "./components/Background";
 import { Icon, type IconName } from "./components/Icons";
 import Dictate from "./components/Dictate";
 import Models from "./components/Models";
+import History from "./components/History";
 import SettingsView, { type Section as SettingsSection } from "./components/SettingsView";
 import Onboarding from "./components/Onboarding";
 import WindowControls from "./components/WindowControls";
 
-type Tab = "dictate" | "models" | "settings";
+type Tab = "dictate" | "models" | "history" | "settings";
 
 const DEFAULT_SETTINGS: Settings = {
   uiLang: "en",
@@ -36,6 +37,8 @@ const DEFAULT_SETTINGS: Settings = {
   voicePunct: true,
   cues: true,
   dictionary: [],
+  history: true,
+  historyMax: 500,
 };
 
 export default function App() {
@@ -141,6 +144,7 @@ export default function App() {
   const navItems: { id: Tab; icon: IconName; label: string }[] = [
     { id: "dictate", icon: "mic", label: t("tab.dictate") },
     { id: "models", icon: "layers", label: t("tab.models") },
+    { id: "history", icon: "clock", label: t("tab.history") },
     { id: "settings", icon: "sliders", label: t("tab.settings") },
   ];
 
@@ -271,6 +275,9 @@ export default function App() {
               save={save}
               notify={notify}
             />
+          )}
+          {tab === "history" && (
+            <History lang={uiLang} settings={settings} info={info} notify={notify} />
           )}
           {tab === "settings" && (
             <SettingsView

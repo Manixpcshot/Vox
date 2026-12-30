@@ -16,6 +16,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::audio;
+use crate::history;
 use crate::paste;
 use crate::shell;
 use crate::text;
@@ -320,6 +321,13 @@ fn finish_inner(app: AppHandle) {
             return;
         }
     };
+    // Keep a copy when the user wants the voice files in the history.
+    let audio_copy = if settings.keep_audio && !pcm.is_empty() {
+        Some(pcm.clone())
+    } else {
+        None
+    };
+
     let (reply, answer) = tokio::sync::oneshot::channel();
     let job = Job {
         app: app.clone(),
@@ -350,6 +358,27 @@ fn finish_inner(app: AppHandle) {
     };
 
     let text = text::apply(&transcript.text, &settings);
+
+    if settings.history && !text.is_empty() {
+        let dir = history::dir(&state.data_dir);
+        let entry = history::Entry {
+            id: history::new_id(),
+            created_at: history::now_millis(),
+            text: text.clone(),
+            lang: transcript.lang.clone(),
+            pack: settings.pack.clone(),
+            duration: transcript.duration,
+            ms: transcript.ms,
+            source: "hotkey".to_string(),
+            has_audio: false,
+            size: 0,
+            audio_path: None,
+        };
+        if let Err(e) = history::save(&dir, entry, audio_copy.as_deref()) {
+            eprintln!("[vox] history: {e}");
+        }
+        history::prune(&dir, settings.history_max as usize);
+    }
     if text.is_empty() {
         set_state(&app, "empty", "", None);
         hide_soon(&app, 900);
