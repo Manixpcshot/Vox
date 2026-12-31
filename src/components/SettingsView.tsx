@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type AppInfo, type Inputs, type ReplaceRule, type Settings } from "../bridge";
+import {
+  api,
+  type AppInfo,
+  type DownloadEvent,
+  type Inputs,
+  type ReplaceRule,
+  type Settings,
+  type TranslateReport,
+} from "../bridge";
 import { translate, type TKey, type UiLang } from "../i18n";
 import { errorText } from "../errors";
 import { THEMES } from "../theme";
 import { formatBytes, relativeTime } from "../time";
 import type { UpdaterInfo } from "../updater";
 import { Icon, type IconName } from "./Icons";
+import { listen } from "@tauri-apps/api/event";
 import HotkeyField from "./HotkeyField";
 import ReleaseNotes from "./ReleaseNotes";
 import Motif from "./Motif";
@@ -45,6 +54,12 @@ const SECTIONS: { id: Section; label: TKey; icon: IconName }[] = [
   { id: "about", label: "set.section.about", icon: "info" },
 ];
 
+/// Mirrors `catalog::MT`; the sizes are only the "not downloaded yet" hint.
+const MT_MODELS: { id: string; label: TKey; bytes: number }[] = [
+  { id: "whisper-base-q5_1", label: "settings.translateFast", bytes: 59_700_000 },
+  { id: "whisper-small-q5_1", label: "settings.translateBetter", bytes: 190_000_000 },
+];
+
 const REPO = "https://github.com/Manixpcshot/Vox";
 const TINYASR = "https://github.com/dkaraush/tinyasr";
 
@@ -66,6 +81,8 @@ export default function SettingsView({
   const [micLevel, setMicLevel] = useState(0);
   const [autostart, setAutostart] = useState(false);
   const [rules, setRules] = useState<ReplaceRule[]>(settings.dictionary ?? []);
+  const [mt, setMt] = useState<TranslateReport | null>(null);
+  const [mtJobs, setMtJobs] = useState<Record<string, { pct: number; phase: string }>>({});
   const testTimer = useRef<number | undefined>(undefined);
   const t = (key: TKey, vars?: Record<string, string>) => translate(lang, key, vars);
 
@@ -84,6 +101,43 @@ export default function SettingsView({
   useEffect(() => {
     setRules(settings.dictionary ?? []);
   }, [settings.dictionary]);
+
+  const refreshMt = useCallback(() => {
+    api.translateState().then(setMt).catch(() => setMt(null));
+  }, []);
+
+  useEffect(() => {
+    if (section === "live") refreshMt();
+  }, [section, refreshMt]);
+
+  // Translation model downloads report through the same event the packs use.
+  useEffect(() => {
+    let un: (() => void) | undefined;
+    listen<DownloadEvent>("vox://download", (event) => {
+      const payload = event.payload;
+      if (!payload.id.startsWith("whisper-")) return;
+      setMtJobs((prev) => {
+        const next = { ...prev };
+        if (payload.done) {
+          if (payload.error) next[payload.id] = { pct: 0, phase: "error" };
+          else delete next[payload.id];
+        } else {
+          next[payload.id] = {
+            pct: payload.total > 0 ? Math.min(0.98, payload.downloaded / payload.total) : 0,
+            phase: payload.phase,
+          };
+        }
+        return next;
+      });
+      if (payload.done && !payload.error) {
+        refreshMt();
+        void save({ translateModel: payload.id });
+      }
+    })
+      .then((fn) => (un = fn))
+      .catch(() => undefined);
+    return () => un?.();
+  }, [refreshMt, save]);
 
   useEffect(() => {
     if (!testing || section !== "audio") return;
@@ -297,6 +351,83 @@ export default function SettingsView({
 
                 <div className="row">
                   <div className="row-label">
+                    <b>{t("settings.translate")}</b>
+                    <small>
+                      {settings.translate && !(mt?.models ?? []).some((model) => model.installed)
+                        ? t("settings.translateMissing")
+                        : t("settings.translateHint")}
+                    </small>
+                  </div>
+                  <button
+                    className={`switch ${settings.translate ? "on" : ""}`}
+                    onClick={() => save({ translate: !settings.translate, live: true })}
+                    aria-label={t("settings.translate")}
+                  />
+                </div>
+
+                <div className="mt-list">
+                  {MT_MODELS.map((model) => {
+                    const info = mt?.models?.find((entry) => entry.id === model.id);
+                    const job = mtJobs[model.id];
+                    const active = settings.translateModel === model.id;
+                    const installed = info?.installed ?? false;
+                    return (
+                      <div className={`mt-card ${active ? "active" : ""}`} key={model.id}>
+                        <div className="mt-main">
+                          <b>{t(model.label)}</b>
+                          <small>
+                            {installed && info
+                              ? formatBytes(info.bytes)
+                              : formatBytes(model.bytes)}
+                          </small>
+                        </div>
+
+                        {job ? (
+                          <div className="mt-progress">
+                            <span style={{ width: `${Math.round(job.pct * 100)}%` }} />
+                          </div>
+                        ) : installed ? (
+                          <div className="mt-actions">
+                            {!active && (
+                              <button className="btn tiny" onClick={() => save({ translateModel: model.id })}>
+                                {t("settings.translateUse")}
+                              </button>
+                            )}
+                            {active && <span className="mt-on">{t("settings.translateSelected")}</span>}
+                            <button
+                              className="icon-btn"
+                              title={t("settings.translateDelete")}
+                              onClick={() =>
+                                api
+                                  .deleteTranslate(model.id)
+                                  .then(refreshMt)
+                                  .catch(() => notify(t("error.generic"), true))
+                              }
+                            >
+                              <Icon name="trash" size={13} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            className="btn tiny"
+                            onClick={() =>
+                              api
+                                .downloadTranslate(model.id)
+                                .then(refreshMt)
+                                .catch((e) => notify(errorText(lang, e), true))
+                            }
+                          >
+                            <Icon name="download" size={12} />
+                            {t("settings.translateDownload")}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="row">
+                  <div className="row-label">
                     <b>{t("settings.liveTry")}</b>
                     <small>{t("settings.liveTryHint")}</small>
                   </div>
@@ -314,6 +445,7 @@ export default function SettingsView({
                 <div className="row-label">
                   <b>{t("settings.liveTranslate")}</b>
                   <small>{t("settings.liveTranslateHint")}</small>
+                  <small>{t("settings.translateNote")}</small>
                 </div>
               </div>
             </>

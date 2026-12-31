@@ -102,6 +102,17 @@ const en = {
 
   "set.section.live": "Live",
 
+  "settings.translate": "Translate to English",
+  "settings.translateHint": "Each phrase is recognised and translated on your device; only the English text is typed.",
+  "settings.translateMissing": "Download a translation model below to start translating.",
+  "settings.translateFast": "Fast · whisper base",
+  "settings.translateBetter": "Better · whisper small",
+  "settings.translateDownload": "Download",
+  "settings.translateDelete": "Remove",
+  "settings.translateUse": "Use",
+  "settings.translateSelected": "In use",
+  "settings.translateNote": "Translation runs locally on whisper.cpp — the audio never leaves your machine. Output is always English; the source language is the active language pack.",
+
   "settings.live": "Live mode",
   "settings.liveHint": "Press the shortcut once and talk. Every phrase is written the moment you pause — no need to press it again until you stop.",
   "settings.liveType": "Type each phrase",
@@ -113,7 +124,7 @@ const en = {
   "settings.liveTry": "Try it now",
   "settings.liveTryHint": "Starts a live session; press the same shortcut again (or this button) to finish.",
   "settings.liveTranslate": "Translation",
-  "settings.liveTranslateHint": "Live phrases are written in the language you speak. Translating them into another language needs a separate translation model — TinyASR only turns speech into text, it does not translate. A downloadable translation pack is the next step; until then, live text is per language pack.",
+  "settings.liveTranslateHint": "Live phrases are written in the language you speak. Switch on “Translate to English” above to have them come out in English instead.",
   "settings.liveHoldOff": "Live mode is on, so press-once wins over hold-to-talk.",
 
   "quick.live": "Live",
@@ -361,6 +372,17 @@ const fa: Record<keyof typeof en, string> = {
 
   "set.section.live": "زنده",
 
+  "settings.translate": "ترجمه به انگلیسی",
+  "settings.translateHint": "هر جمله روی دستگاهت تشخیص داده و ترجمه می‌شود؛ فقط متن انگلیسی تایپ می‌شود.",
+  "settings.translateMissing": "برای شروع ترجمه، مدل ترجمه را از پایین دانلود کن.",
+  "settings.translateFast": "سریع · whisper base",
+  "settings.translateBetter": "بهتر · whisper small",
+  "settings.translateDownload": "دانلود",
+  "settings.translateDelete": "حذف",
+  "settings.translateUse": "استفاده",
+  "settings.translateSelected": "فعال",
+  "settings.translateNote": "ترجمه کاملاً روی دستگاه و با whisper.cpp انجام می‌شود — صدا از دستگاه بیرون نمی‌رود. خروجی همیشه انگلیسی است؛ زبان مبدأ همان بستهٔ زبانی فعال است.",
+
   "settings.live": "حالت زنده",
   "settings.liveHint": "یک بار شورتکات را بزن و حرف بزن. هر جمله همان لحظه که مکث می‌کنی نوشته می‌شود — تا وقتی خودت تمامش نکنی لازم نیست دوباره بزنی.",
   "settings.liveType": "تایپ هر جمله",
@@ -372,7 +394,7 @@ const fa: Record<keyof typeof en, string> = {
   "settings.liveTry": "همین حالا امتحان کن",
   "settings.liveTryHint": "یک جلسهٔ زنده شروع می‌کند؛ برای تمام کردن دوباره همان شورتکات (یا این دکمه) را بزن.",
   "settings.liveTranslate": "ترجمه",
-  "settings.liveTranslateHint": "متن زنده به همان زبانی نوشته می‌شود که حرف می‌زنی. ترجمه به زبان دیگر به مدل ترجمهٔ جداگانه نیاز دارد — TinyASR فقط گفتار را به متن تبدیل می‌کند و ترجمه نمی‌کند. بستهٔ ترجمهٔ قابل‌دانلود قدم بعدی است؛ تا آن موقع متن زنده بر اساس بستهٔ زبانی است.",
+  "settings.liveTranslateHint": "متن زنده به همان زبانی نوشته می‌شود که حرف می‌زنی. اگر «ترجمه به انگلیسی» را بالا روشن کنی، خروجی انگلیسی می‌شود.",
   "settings.liveHoldOff": "حالت زنده روشن است، پس «یک بار فشردن» بر «نگه‌داشتن کلید» اولویت دارد.",
 
   "quick.live": "زنده",

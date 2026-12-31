@@ -31,6 +31,13 @@ jobs:
 
       - run: npm ci
 
+      - name: libclang (whisper.cpp bindings)
+        shell: pwsh
+        run: |
+          $llvm = "C:\Program Files\LLVM\bin"
+          if (-not (Test-Path "$llvm\libclang.dll")) { choco install llvm -y --no-progress | Out-Null }
+          "LIBCLANG_PATH=$llvm" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Prepare updater signing key
         shell: bash
         run: |

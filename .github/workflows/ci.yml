@@ -38,6 +38,12 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - run: npm run build
+      - name: libclang (whisper.cpp bindings)
+        shell: pwsh
+        run: |
+          $llvm = "C:\Program Files\LLVM\bin"
+          if (-not (Test-Path "$llvm\libclang.dll")) { choco install llvm -y --no-progress | Out-Null }
+          "LIBCLANG_PATH=$llvm" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: cargo check
         working-directory: src-tauri
         run: cargo check --all-targets

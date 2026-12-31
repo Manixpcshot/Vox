@@ -56,6 +56,11 @@ pub struct Settings {
     pub live_idle: u32,
     /// Type each live phrase as it lands (off: only the overlay shows it).
     pub live_type: bool,
+    /// Translate every phrase into English with the offline whisper model, and
+    /// type only the translation.
+    pub translate: bool,
+    /// Which translation model to use (see `catalog::MT`).
+    pub translate_model: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -101,6 +106,8 @@ impl Default for Settings {
             live_pause: 650,
             live_idle: 25,
             live_type: true,
+            translate: false,
+            translate_model: crate::catalog::MT_DEFAULT.to_string(),
         }
     }
 }

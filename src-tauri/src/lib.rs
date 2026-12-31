@@ -3,6 +3,7 @@ mod catalog;
 mod download;
 mod engine;
 mod history;
+mod mt;
 mod paste;
 mod quick;
 mod settings;
@@ -380,6 +381,59 @@ async fn stop_recording(app: AppHandle, state: State<'_, AppState>) -> Result<Tr
     Ok(transcript)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MtModel {
+    id: String,
+    installed: bool,
+    bytes: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TranslateReport {
+    model: String,
+    models: Vec<MtModel>,
+}
+
+#[tauri::command]
+fn translate_state(state: State<'_, AppState>) -> TranslateReport {
+    let settings = state.settings().unwrap_or_default();
+    let dir = state.models_dir();
+    let models = catalog::MT
+        .iter()
+        .map(|def| {
+            let bytes = std::fs::metadata(mt::path(&dir, def.id))
+                .map(|meta| meta.len())
+                .unwrap_or(0);
+            MtModel { id: def.id.to_string(), installed: bytes > 0, bytes }
+        })
+        .collect();
+    TranslateReport { model: settings.translate_model, models }
+}
+
+#[tauri::command]
+async fn download_translate(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    let dir = state.models_dir();
+    tauri::async_runtime::spawn_blocking(move || download::install_mt(&app, &dir, &id))
+        .await
+        .map_err(|e| format!("err/worker: {e}"))?
+}
+
+#[tauri::command]
+fn delete_translate(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let path = mt::path(&state.models_dir(), &id);
+    if path.exists() {
+        std::fs::remove_file(&path).map_err(|e| format!("err/disk: {e}"))?;
+    }
+    mt::forget();
+    Ok(())
+}
+
 #[tauri::command]
 fn cancel_recording(state: State<'_, AppState>) -> Result<(), String> {
     let handle = {
@@ -627,6 +681,9 @@ pub fn run() {
             save_text,
             refresh_icons,
             open_path,
+            translate_state,
+            download_translate,
+            delete_translate,
             history_list,
             history_delete,
             history_clear,

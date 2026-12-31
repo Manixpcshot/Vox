@@ -127,6 +127,65 @@ pub fn install_components(app: &AppHandle, models_dir: &Path) -> Result<(), Stri
     Ok(())
 }
 
+/// Where the translation models live, next to the language packs.
+pub fn mt_dir(models_dir: &Path) -> PathBuf {
+    models_dir.join("translate")
+}
+
+pub fn install_mt(app: &AppHandle, models_dir: &Path, id: &str) -> Result<(), String> {
+    let def = catalog::mt_find(id).ok_or_else(|| format!("err/unknown_pack: {id}"))?;
+    let dir = mt_dir(models_dir);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("err/disk: {e}"))?;
+    let target = dir.join(def.file);
+    if target.exists() {
+        return Ok(());
+    }
+    let url = format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{}", def.file);
+    fetch_flat(app, def.id, &url, &target)
+}
+
+/// Download straight into `target` (no unpacking).
+fn fetch_flat(app: &AppHandle, id: &str, url: &str, target: &Path) -> Result<(), String> {
+    let part = target.with_extension("download");
+    let result = (|| -> Result<(), String> {
+        let client = client()?;
+        let mut response = client.get(url).send().map_err(|e| format!("err/network: {e}"))?;
+        if !response.status().is_success() {
+            return Err(format!("err/http: {}", response.status().as_u16()));
+        }
+        let total = response.content_length().unwrap_or(0);
+        emit(app, id, 0, total, false, "download", None);
+
+        let mut out = std::fs::File::create(&part).map_err(|e| format!("err/disk: {e}"))?;
+        let mut chunk = vec![0u8; 128 * 1024];
+        let mut downloaded = 0u64;
+        let mut last = Instant::now();
+        loop {
+            let read = response.read(&mut chunk).map_err(|e| format!("err/network: {e}"))?;
+            if read == 0 {
+                break;
+            }
+            out.write_all(&chunk[..read]).map_err(|e| format!("err/disk: {e}"))?;
+            downloaded += read as u64;
+            if last.elapsed() > Duration::from_millis(220) {
+                emit(app, id, downloaded, total, false, "download", None);
+                last = Instant::now();
+            }
+        }
+        out.flush().map_err(|e| format!("err/disk: {e}"))?;
+        drop(out);
+        std::fs::rename(&part, target).map_err(|e| format!("err/disk: {e}"))?;
+        emit(app, id, total.max(downloaded), total.max(downloaded), true, "done", None);
+        Ok(())
+    })();
+
+    if let Err(e) = &result {
+        let _ = std::fs::remove_file(&part);
+        emit(app, id, 0, 0, true, "error", Some(e.clone()));
+    }
+    result
+}
+
 pub fn install(app: &AppHandle, models_dir: &Path, pack_id: &str) -> Result<(), String> {
     let pack = catalog::find(pack_id).ok_or_else(|| format!("err/unknown_pack: {pack_id}"))?;
     install_components(app, models_dir)?;

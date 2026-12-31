@@ -28,7 +28,12 @@ export type Settings = {
   livePause: number;
   liveIdle: number;
   liveType: boolean;
+  translate: boolean;
+  translateModel: string;
 };
+
+export type MtModel = { id: string; installed: boolean; bytes: number };
+export type TranslateReport = { model: string; models: MtModel[] };
 
 export type Pack = {
   id: string;
@@ -102,6 +107,9 @@ export const api = {
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
   catalog: () => invoke<Catalog>("catalog"),
   downloadPack: (packId: string) => invoke<void>("download_pack", { packId }),
+  translateState: () => invoke<TranslateReport>("translate_state"),
+  downloadTranslate: (id: string) => invoke<void>("download_translate", { id }),
+  deleteTranslate: (id: string) => invoke<void>("delete_translate", { id }),
   downloadComponents: () => invoke<void>("download_components"),
   deletePack: (packId: string) => invoke<void>("delete_pack", { packId }),
   startRecording: () => invoke<void>("start_recording"),

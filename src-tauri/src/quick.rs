@@ -17,6 +17,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::audio;
 use crate::history;
+use crate::mt;
 use crate::paste;
 use crate::shell;
 use crate::text;
@@ -431,6 +432,24 @@ fn transcribe_phrase(
         return None;
     }
     let state = app.try_state::<AppState>()?;
+
+    // Translation is a different engine, so it replaces recognition entirely:
+    // whisper listens in the spoken language and writes English.
+    if settings.translate && mt::ready(&state.models_dir(), &settings.translate_model) {
+        set_state(app, "thinking", said, None);
+        if let Ok(text) = mt::translate(
+            &state.models_dir(),
+            &settings.translate_model,
+            trimmed,
+            &settings.lang,
+            settings.threads,
+        ) {
+            let text = text.trim().to_string();
+            return if text.is_empty() { None } else { Some(text) };
+        }
+        eprintln!("[vox] translation failed, falling back to recognition");
+    }
+
     set_state(app, "thinking", said, None);
     let (reply, answer) = tokio::sync::oneshot::channel();
     let job = Job {
@@ -547,12 +566,32 @@ fn finish_inner(app: AppHandle) {
             return;
         }
     };
-    // Keep a copy when the user wants the voice files in the history.
-    let audio_copy = if settings.keep_audio && !pcm.is_empty() {
+    // Translation needs the audio after the recognizer would have eaten it.
+    let translating = settings.translate && mt::ready(&state.models_dir(), &settings.translate_model);
+    // Keep a copy for the history entry (and for translation).
+    let audio_copy = if (settings.keep_audio || translating) && !pcm.is_empty() {
         Some(pcm.clone())
     } else {
         None
     };
+
+    if translating {
+        match mt::translate(
+            &state.models_dir(),
+            &settings.translate_model,
+            &pcm,
+            &settings.lang,
+            settings.threads,
+        ) {
+            Ok(translated) => {
+                let text = translated.trim().to_string();
+                let lang = format!("{}\u{2192}en", settings.lang);
+                deliver(&app, &state, &settings, text, lang, elapsed, 0, audio_copy.as_deref());
+                return;
+            }
+            Err(e) => eprintln!("[vox] translation failed, falling back to recognition: {e}"),
+        }
+    }
 
     let (reply, answer) = tokio::sync::oneshot::channel();
     let job = Job {
@@ -584,30 +623,53 @@ fn finish_inner(app: AppHandle) {
     };
 
     let text = text::apply(&transcript.text, &settings);
+    deliver(
+        &app,
+        &state,
+        &settings,
+        text,
+        transcript.lang,
+        transcript.duration,
+        transcript.ms,
+        audio_copy.as_deref(),
+    );
+}
 
+/// Record, show and paste one finished take — shared by recognition and
+/// translation so the two can never drift apart.
+fn deliver(
+    app: &AppHandle,
+    state: &AppState,
+    settings: &Settings,
+    text: String,
+    lang: String,
+    duration: f32,
+    ms: u64,
+    audio: Option<&[f32]>,
+) {
     if settings.history && !text.is_empty() {
         let dir = history::dir(&state.data_dir);
         let entry = history::Entry {
             id: history::new_id(),
             created_at: history::now_millis(),
             text: text.clone(),
-            lang: transcript.lang.clone(),
+            lang,
             pack: settings.pack.clone(),
-            duration: transcript.duration,
-            ms: transcript.ms,
+            duration,
+            ms,
             source: "hotkey".to_string(),
             has_audio: false,
             size: 0,
             audio_path: None,
         };
-        if let Err(e) = history::save(&dir, entry, audio_copy.as_deref()) {
+        if let Err(e) = history::save(&dir, entry, audio) {
             eprintln!("[vox] history: {e}");
         }
         history::prune(&dir, settings.history_max as usize);
     }
     if text.is_empty() {
-        set_state(&app, "empty", "", None);
-        hide_soon(&app, 900);
+        set_state(app, "empty", "", None);
+        hide_soon(app, 900);
         return;
     }
 
@@ -618,17 +680,17 @@ fn finish_inner(app: AppHandle) {
             std::thread::sleep(Duration::from_millis(60));
         }
         match paste::paste(&text) {
-            Ok(()) => set_state(&app, "pasted", &text, None),
+            Ok(()) => set_state(app, "pasted", &text, None),
             Err(e) => {
                 paste::write_text(&text);
-                set_state(&app, "copied", &text, Some(e));
+                set_state(app, "copied", &text, Some(e));
             }
         }
-        hide_soon(&app, 1100);
+        hide_soon(app, 1100);
     } else {
         paste::write_text(&text);
-        set_state(&app, "copied", &text, None);
-        hide_soon(&app, 1800);
+        set_state(app, "copied", &text, None);
+        hide_soon(app, 1800);
     }
 }
 
