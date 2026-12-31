@@ -22,6 +22,18 @@ const STEPS = ["welcome", "mic", "model", "keys", "ready"] as const;
 
 type Job = { pct: number; phase: "download" | "extract" | "error" };
 
+/// Which language of a pack to dictate in.
+///
+/// The old rule took the first code in the pack id, so a Persian speaker who
+/// picked `en-fa` ended up dictating English. Prefer the interface language when
+/// the pack supports it, otherwise fall back to the pack's first language.
+function pickLang(packId: string, uiLang: string, langs?: string[]): string {
+  const available = langs ?? packId.split("-");
+  const clean = available.filter((code) => code.length === 2 || code === "yue");
+  if (clean.includes(uiLang)) return uiLang;
+  return clean[0] ?? "en";
+}
+
 export default function Onboarding({ lang, settings, catalog, save, reload, notify, onDone }: Props) {
   const [step, setStep] = useState(0);
   const [devices, setDevices] = useState<Inputs | null>(null);
@@ -92,7 +104,7 @@ export default function Onboarding({ lang, settings, catalog, save, reload, noti
       setJobs((prev) => ({ ...prev, [id]: { pct: 0, phase: "download" } }));
       try {
         await api.downloadPack(id);
-        await save({ pack: id, lang: id.split("-")[0] === "en" ? "en" : id.split("-")[0] });
+        await save({ pack: id, lang: pickLang(id, settings.uiLang) });
         await reload();
       } catch (e) {
         notify(errorText(lang, e), true);
@@ -215,7 +227,12 @@ export default function Onboarding({ lang, settings, catalog, save, reload, noti
                     <button
                       key={pack.id}
                       className={`ob-pack ${settings.pack === pack.id ? "active" : ""}`}
-                      onClick={() => !job && (installed ? save({ pack: pack.id }) : void download(pack.id))}
+                      onClick={() =>
+                        !job &&
+                        (installed
+                          ? save({ pack: pack.id, lang: pickLang(pack.id, settings.uiLang, pack.langs) })
+                          : void download(pack.id))
+                      }
                     >
                       <span className="ob-pack-main">
                         <b>{label?.title ?? pack.id}</b>

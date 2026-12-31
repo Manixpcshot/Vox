@@ -141,7 +141,15 @@ pub fn install_mt(app: &AppHandle, models_dir: &Path, id: &str) -> Result<(), St
         return Ok(());
     }
     let url = format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{}", def.file);
-    fetch_flat(app, def.id, &url, &target)
+    fetch_flat(app, def.id, &url, &target)?;
+    // A connection that dies mid-file leaves a truncated model: reject anything
+    // that is obviously short so the UI offers the download again.
+    let size = std::fs::metadata(&target).map(|meta| meta.len()).unwrap_or(0);
+    if size < def.bytes / 2 {
+        let _ = std::fs::remove_file(&target);
+        return Err(format!("err/incomplete: {size} of about {} bytes", def.bytes));
+    }
+    Ok(())
 }
 
 /// Download straight into `target` (no unpacking).

@@ -143,6 +143,25 @@ Translation invariants (Settings → Live → Translate to English):
 - `set_no_context(true)` per phrase: whisper must not carry hypotheses from the previous phrase into the
   next one, or live translation starts inventing sentences.
 
+Audit invariants (found by the v0.13.1 line-by-line pass, do not undo):
+
+- `settings::sanitize()` runs on **load and on every save**. It clamps every range, forces `pack`/`lang`
+  to a real catalogue pair and `translate_model` to a catalogue id. Never write settings without it:
+  the recognizer throws on an unknown language and nothing in the UI can recover from it.
+- `LIVE_SESSION` records how the running session *started*. `finish()` and `on_hotkey()` must read that,
+  not `settings.live` — using the live setting made "turn live off mid-session" transcribe and paste the
+  whole session twice.
+- A live session drains one last chunk **after** `ACTIVE=false` and **before** releasing the recorder,
+  otherwise the last word before the stop key is always cut. Release the device before transcribing.
+- The translation context mmaps the model file on Windows: `mt::forget()` must run **before**
+  `remove_file`, or the delete fails with a sharing violation.
+- History ids are strictly increasing and `clear()` removes strays (unparsable JSON, orphan WAVs);
+  `prune()` sweeps WAVs without a record.
+- Frontend `save()` applies instantly and persists after 220 ms, ignoring stale responses. Sliders used
+  to fire a disk write per pixel and could roll the UI back when answers arrived out of order.
+- Onboarding picks the pack language from the interface language (`pickLang`), not from the pack id
+  prefix — `en-fa` used to leave Persian speakers dictating English.
+
 Dictation invariants:
 
 - **Windows repeats `WM_HOTKEY` while the key is held.** `HELD` (an `AtomicBool` latch set on the
