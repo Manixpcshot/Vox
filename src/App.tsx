@@ -43,6 +43,8 @@ const DEFAULT_SETTINGS: Settings = {
   livePause: 650,
   liveIdle: 25,
   liveType: true,
+  translate: false,
+  translateModel: "whisper-base-q5_1",
 };
 
 export default function App() {

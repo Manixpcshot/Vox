@@ -127,6 +127,22 @@ Live mode invariants (Settings → Live, first section):
 - A session ends by itself after `live_idle` seconds of silence (default 25 s) and never runs past
   `MAX_LIVE_SECONDS` (10 min) — that cap is what keeps the whole-session audio buffer bounded.
 
+Translation invariants (Settings → Live → Translate to English):
+
+- TinyASR cannot translate, so translation **replaces** the engine for a phrase: whisper.cpp runs with
+  the `translate` task, listens in `settings.lang` and writes English. Only the translation is pasted
+  (the user's choice); the original text is not written anywhere.
+- `whisper-rs` builds the vendored whisper.cpp with cmake and binds it with bindgen, so **both** CI and
+  the release job need `LIBCLANG_PATH` (step: “libclang (whisper.cpp bindings)”). Dropping that step
+  breaks every Windows build.
+- Models are `ggml-*q5_1.bin` files from `ggerganov/whisper.cpp`, downloaded into `<data>/models/translate`.
+  `mt::load` caches exactly one context and drops it when the model changes — never hold two whisper
+  models at once, they are hundred-megabyte weight blocks.
+- A missing model must degrade, never fail: `mt::ready` gates the switch, and a translate error falls
+  back to normal TinyASR recognition so the take still produces text.
+- `set_no_context(true)` per phrase: whisper must not carry hypotheses from the previous phrase into the
+  next one, or live translation starts inventing sentences.
+
 Dictation invariants:
 
 - **Windows repeats `WM_HOTKEY` while the key is held.** `HELD` (an `AtomicBool` latch set on the

@@ -54,3 +54,27 @@ pub const PACKS: &[PackDef] = &[
 pub fn find(id: &str) -> Option<&'static PackDef> {
     PACKS.iter().find(|p| p.id == id)
 }
+
+/// Offline translation models: whisper.cpp GGML builds, quantised.
+///
+/// TinyASR turns speech into text but cannot translate, so live translation runs
+/// on a second, small whisper model whose `translate` task writes English from
+/// any source language. Files come straight from `ggerganov/whisper.cpp`.
+pub struct MtDef {
+    pub id: &'static str,
+    pub file: &'static str,
+    pub bytes: u64,
+    /// "fast" or "better" — the only thing the UI has to explain.
+    pub tier: &'static str,
+}
+
+pub const MT: &[MtDef] = &[
+    MtDef { id: "whisper-base-q5_1", file: "ggml-base-q5_1.bin", bytes: 59_700_000, tier: "fast" },
+    MtDef { id: "whisper-small-q5_1", file: "ggml-small-q5_1.bin", bytes: 190_000_000, tier: "better" },
+];
+
+pub const MT_DEFAULT: &str = "whisper-base-q5_1";
+
+pub fn mt_find(id: &str) -> Option<&'static MtDef> {
+    MT.iter().find(|m| m.id == id)
+}
