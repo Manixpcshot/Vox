@@ -24,6 +24,8 @@ export default function History({ lang, settings, info, notify }: Props) {
   const [loading, setLoading] = useState(true);
   const [playing, setPlaying] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [replaying, setReplaying] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const t = (key: TKey, vars?: Record<string, string>) => translate(lang, key, vars);
 
   const load = useCallback(async () => {
@@ -75,6 +77,32 @@ export default function History({ lang, settings, info, notify }: Props) {
       notify(t("history.cleared", { n: String(removed) }));
     } catch (e) {
       notify(errorText(lang, e), true);
+    }
+  };
+
+  const replay = async (entry: HistoryEntry) => {
+    setReplaying(entry.id);
+    try {
+      const updated = await api.historyReplay(entry.id);
+      setEntries((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      notify(t("history.replayed"));
+    } catch (e) {
+      notify(errorText(lang, e), true);
+    } finally {
+      setReplaying(null);
+    }
+  };
+
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      const path = await api.historyExport();
+      notify(t("history.exported"));
+      await api.openPath(path).catch(() => undefined);
+    } catch (e) {
+      notify(errorText(lang, e), true);
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -131,6 +159,12 @@ export default function History({ lang, settings, info, notify }: Props) {
           <Icon name="folder" size={14} />
           {t("history.folder")}
         </button>
+        {entries.length > 0 && (
+          <button className="btn" onClick={() => void exportAll()} disabled={exporting}>
+            <Icon name="download" size={14} />
+            {t("history.export")}
+          </button>
+        )}
         {entries.length > 0 &&
           (confirmClear ? (
             <button className="btn danger" onClick={() => void clearAll()} onBlur={() => setConfirmClear(false)}>
@@ -199,6 +233,17 @@ export default function History({ lang, settings, info, notify }: Props) {
                 <Icon name="copy" size={13} />
                 {t("history.copy")}
               </button>
+              {entry.hasAudio && (
+                <button
+                  className="btn"
+                  disabled={replaying === entry.id}
+                  onClick={() => void replay(entry)}
+                  title={t("history.replayHint")}
+                >
+                  <Icon name="refresh" size={13} />
+                  {replaying === entry.id ? t("history.replaying") : t("history.replay")}
+                </button>
+              )}
               <button className="icon-btn" title={t("history.delete")} onClick={() => void remove(entry)}>
                 <Icon name="trash" size={14} />
               </button>

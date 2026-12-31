@@ -143,6 +143,22 @@ Translation invariants (Settings → Live → Translate to English):
 - `set_no_context(true)` per phrase: whisper must not carry hypotheses from the previous phrase into the
   next one, or live translation starts inventing sentences.
 
+Dictation undo / history replay / mic check invariants:
+
+- `LAST_TYPED` (quick.rs) records **window handle + character count** of what we typed, merged across
+  the phrases of one session. `undo_typed` only fires when the foreground window is still that handle —
+  never delete text we do not own — and only within `UNDO_WINDOW` (120 s).
+- Backspaces go out as one `SendInput` batch (`paste::backspace`); per-key sleeps would take seconds on
+  a long sentence.
+- Two shortcuts are registered together by `quick::apply_shortcuts`: dictation first (a failure is a
+  real error and restores the previous pair), undo second (a failure is logged, never blocks a save).
+  `is_undo_shortcut` compares mods+key, not the shortcut id.
+- `history_replay` runs the stored WAV through the current pack and rewrites only that record
+  (`history::update_text`); `history::read_wav` accepts 16-bit mono/stereo PCM, which is what
+  `audio::write_wav` produces.
+- `calibrate_mic` refuses while a take or live session owns the microphone, samples ~3.5 s, reports the
+  quiet-fifth frame RMS as noise and the absolute peak as headroom, and only *suggests* a gain.
+
 Audit invariants (found by the v0.13.1 line-by-line pass, do not undo):
 
 - `settings::sanitize()` runs on **load and on every save**. It clamps every range, forces `pack`/`lang`

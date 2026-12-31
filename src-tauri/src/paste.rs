@@ -16,7 +16,7 @@ mod imp {
     use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-        KEYEVENTF_UNICODE, VK_CONTROL, VK_V,
+        KEYEVENTF_UNICODE, VK_BACK, VK_CONTROL, VK_V,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
 
@@ -98,6 +98,36 @@ mod imp {
         }
     }
 
+    /// Press backspace `count` times, in one batch: dictation undo has to feel
+    /// instant even for a long sentence (per-key sleeps would take seconds).
+    pub fn backspace(count: usize) {
+        let count = count.clamp(1, 4_000);
+        let mut events: Vec<INPUT> = Vec::with_capacity(count * 2);
+        for _ in 0..count {
+            for up in [false, true] {
+                events.push(INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: VK_BACK,
+                            wScan: 0,
+                            dwFlags: if up { KEYEVENTF_KEYUP } else { 0 },
+                            time: 0,
+                            dwExtraInfo: 0,
+                        },
+                    },
+                });
+            }
+        }
+        unsafe {
+            SendInput(
+                events.len() as u32,
+                events.as_ptr(),
+                std::mem::size_of::<INPUT>() as i32,
+            );
+        }
+    }
+
     fn key(vk: u16, up: bool) {
         let flags: KEYBD_EVENT_FLAGS = if up { KEYEVENTF_KEYUP } else { 0 };
         send(INPUT {
@@ -171,10 +201,11 @@ mod imp {
         false
     }
     pub fn type_text(_text: &str) {}
+    pub fn backspace(_count: usize) {}
     pub fn paste(text: &str) -> Result<(), String> {
         let _ = text;
         Err("err/paste".to_string())
     }
 }
 
-pub use imp::{focus, foreground, paste, read_text, type_text, write_text};
+pub use imp::{backspace, focus, foreground, paste, read_text, type_text, write_text};

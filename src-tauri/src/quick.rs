@@ -9,6 +9,7 @@
 //! minimised or hidden in the tray; the overlay window only mirrors the state.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -54,6 +55,79 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 /// toggling live off mid-session used to make the stop path transcribe the whole
 /// session a second time and paste it twice.
 static LIVE_SESSION: AtomicBool = AtomicBool::new(false);
+
+/// The window we last typed into, how many characters went in, and when.
+///
+/// Dictation undo needs exactly this: a count of characters to remove and the
+/// window that owns them. Undoing in any other window would delete the user's own
+/// text, so the handle is part of the record and checked before anything happens.
+struct Typed {
+    window: isize,
+    chars: usize,
+    at: std::time::Instant,
+}
+
+static LAST_TYPED: Mutex<Option<Typed>> = Mutex::new(None);
+/// How long an undo stays available.
+const UNDO_WINDOW: Duration = Duration::from_secs(120);
+
+/// Remember what we just put on screen, merging consecutive phrases of one
+/// session so a single undo takes back the whole dictation, not one phrase.
+fn remember_typed(text: &str) {
+    let chars = text.chars().count();
+    if chars == 0 {
+        return;
+    }
+    let window = paste::foreground();
+    if let Ok(mut slot) = LAST_TYPED.lock() {
+        let merge = slot
+            .as_ref()
+            .map(|previous| previous.window == window && previous.at.elapsed() < UNDO_WINDOW)
+            .unwrap_or(false);
+        let total = if merge {
+            slot.as_ref().map(|previous| previous.chars).unwrap_or(0) + chars
+        } else {
+            chars
+        };
+        *slot = Some(Typed { window, chars: total, at: std::time::Instant::now() });
+    }
+}
+
+/// Delete what the last dictation typed. Silent no-op when the focus moved to
+/// another window or the offer has expired — never touch text we do not own.
+pub fn undo_typed(app: &AppHandle) {
+    let Some(entry) = LAST_TYPED.lock().ok().and_then(|mut slot| slot.take()) else {
+        return;
+    };
+    if entry.at.elapsed() > UNDO_WINDOW || paste::foreground() != entry.window {
+        return;
+    }
+    paste::backspace(entry.chars);
+    if let Some(state) = app.try_state::<AppState>() {
+        if state.settings().map(|settings| settings.cues).unwrap_or(false) {
+            shell::beep(true);
+        }
+    }
+}
+
+/// Is this the undo shortcut (as opposed to the dictation one)?
+pub fn is_undo_shortcut(app: &AppHandle, shortcut: &Shortcut) -> bool {
+    let Some(state) = app.try_state::<AppState>() else {
+        return false;
+    };
+    let Ok(settings) = state.settings() else {
+        return false;
+    };
+    let spec = settings.undo_hotkey.trim();
+    if spec.is_empty() {
+        return false;
+    }
+    match spec.parse::<Shortcut>() {
+        // Compare the parts, not the id: every registered shortcut carries its own.
+        Ok(parsed) => parsed.mods == shortcut.mods && parsed.key == shortcut.key,
+        Err(_) => false,
+    }
+}
 
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,26 +183,48 @@ fn set_state(app: &AppHandle, name: &str, text: &str, error: Option<String>) {
 ///
 /// Windows refuses combinations another app already reserved; in that case the
 /// previous shortcut is put back so the user is never left without one.
-pub fn set_hotkey(app: &AppHandle, spec: &str) -> Result<(), String> {
+pub fn apply_shortcuts(app: &AppHandle, settings: &Settings) -> Result<(), String> {
     let shortcuts = app.global_shortcut();
-    let spec = spec.trim();
     let previous = app
         .try_state::<AppState>()
         .and_then(|state| state.settings().ok())
-        .map(|settings| settings.hotkey)
         .unwrap_or_default();
 
-    if spec.is_empty() {
-        let _ = shortcuts.unregister_all();
-        return Ok(());
-    }
-    let shortcut: Shortcut = spec.parse().map_err(|e| format!("err/hotkey: {e}"))?;
     let _ = shortcuts.unregister_all();
-    if let Err(e) = shortcuts.register(shortcut) {
-        if let Ok(fallback) = previous.parse::<Shortcut>() {
-            let _ = shortcuts.register(fallback);
+    if let Err(e) = register_pair(app, settings) {
+        // Leave the user with the shortcuts that worked a moment ago.
+        let _ = shortcuts.unregister_all();
+        if let Err(again) = register_pair(app, &previous) {
+            eprintln!("[vox] could not restore the previous shortcuts: {again}");
         }
-        return Err(format!("err/hotkey: {e}"));
+        return Err(e);
+    }
+    Ok(())
+}
+
+fn register_pair(app: &AppHandle, settings: &Settings) -> Result<(), String> {
+    let shortcuts = app.global_shortcut();
+    let mut taken: Vec<Shortcut> = Vec::new();
+
+    let dictation = settings.hotkey.trim();
+    if !dictation.is_empty() {
+        // Windows refuses combinations another app reserved: that is a real error.
+        let shortcut: Shortcut = dictation.parse().map_err(|e| format!("err/hotkey: {e}"))?;
+        shortcuts.register(shortcut).map_err(|e| format!("err/hotkey: {e}"))?;
+        taken.push(shortcut);
+    }
+
+    let undo = settings.undo_hotkey.trim();
+    if !undo.is_empty() && undo != dictation {
+        if let Ok(shortcut) = undo.parse::<Shortcut>() {
+            let clash = taken
+                .iter()
+                .any(|other| other.mods == shortcut.mods && other.key == shortcut.key);
+            if !clash && shortcuts.register(shortcut).is_err() {
+                // Undo is a convenience: never fail a settings save over it.
+                eprintln!("[vox] undo shortcut {undo} is unavailable");
+            }
+        }
     }
     Ok(())
 }
@@ -431,7 +527,10 @@ fn live(app: &AppHandle) {
             std::thread::sleep(Duration::from_millis(40));
         }
         match paste::paste(&text) {
-            Ok(()) => set_state(&app, "pasted", &text, None),
+            Ok(()) => {
+                remember_typed(&text);
+                set_state(&app, "pasted", &text, None);
+            }
             Err(e) => {
                 paste::write_text(&text);
                 set_state(&app, "copied", &text, Some(e));
@@ -460,6 +559,7 @@ fn say_phrase(app: &AppHandle, settings: &Settings, audio: &[f32], said: &mut St
         if paste::paste(&piece).is_err() {
             paste::type_text(&piece);
         }
+        remember_typed(&piece);
     }
 }
 
@@ -720,7 +820,10 @@ fn deliver(
             std::thread::sleep(Duration::from_millis(60));
         }
         match paste::paste(&text) {
-            Ok(()) => set_state(app, "pasted", &text, None),
+            Ok(()) => {
+                remember_typed(&text);
+                set_state(app, "pasted", &text, None);
+            }
             Err(e) => {
                 paste::write_text(&text);
                 set_state(app, "copied", &text, Some(e));
