@@ -4,6 +4,7 @@ import {
   type AppInfo,
   type DownloadEvent,
   type Inputs,
+  type MicReport,
   type ReplaceRule,
   type Settings,
   type TranslateReport,
@@ -82,6 +83,8 @@ export default function SettingsView({
   const [autostart, setAutostart] = useState(false);
   const [rules, setRules] = useState<ReplaceRule[]>(settings.dictionary ?? []);
   const [mt, setMt] = useState<TranslateReport | null>(null);
+  const [calibrating, setCalibrating] = useState(false);
+  const [micReport, setMicReport] = useState<MicReport | null>(null);
   const [mtJobs, setMtJobs] = useState<Record<string, { pct: number; phase: string }>>({});
   const testTimer = useRef<number | undefined>(undefined);
   const t = (key: TKey, vars?: Record<string, string>) => translate(lang, key, vars);
@@ -576,6 +579,55 @@ export default function SettingsView({
                 <span className="range-val">{settings.micGain.toFixed(1)}×</span>
               </div>
 
+              <div className="calib">
+                <div className="calib-head">
+                  <div className="row-label">
+                    <b>{t("settings.calib")}</b>
+                    <small>
+                      {calibrating
+                        ? t("settings.calibRunning")
+                        : micReport
+                          ? t("settings.calibResult", {
+                              noise: `${Math.round(micReport.noise * 100)}%`,
+                              peak: `${Math.round(micReport.peak * 100)}%`,
+                            })
+                          : t("settings.calibHint")}
+                    </small>
+                  </div>
+                  <button
+                    className={`btn ${calibrating ? "primary" : ""}`}
+                    disabled={calibrating || testing || deviceList.length === 0}
+                    onClick={() => {
+                      setCalibrating(true);
+                      setMicReport(null);
+                      api
+                        .calibrateMic()
+                        .then(setMicReport)
+                        .catch((e) => notify(errorText(lang, e), true))
+                        .finally(() => setCalibrating(false));
+                    }}
+                  >
+                    <Icon name="mic" size={14} />
+                    {calibrating ? t("settings.calibRunningShort") : t("settings.calibStart")}
+                  </button>
+                </div>
+                {micReport && (
+                  <div className="calib-out">
+                    {micReport.clipping && <span className="chip-warn">{t("settings.calibClipping")}</span>}
+                    {micReport.noise > 0.08 && <span className="chip-warn">{t("settings.calibNoisy")}</span>}
+                    <button
+                      className="btn primary tiny"
+                      onClick={() => {
+                        void save({ micGain: micReport.gain });
+                        notify(t("settings.calibApplied", { g: micReport.gain.toFixed(1) }));
+                      }}
+                    >
+                      {t("settings.calibApply", { g: micReport.gain.toFixed(1) })}
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div className="row">
                 <div className="row-label">
                   <b>{t("settings.micTestTitle")}</b>
@@ -623,6 +675,19 @@ export default function SettingsView({
                   value={settings.hotkey}
                   lang={lang}
                   onChange={(spec) => void save({ hotkey: spec })}
+                  notify={notify}
+                />
+              </div>
+
+              <div className="row">
+                <div className="row-label">
+                  <b>{t("settings.undoHotkey")}</b>
+                  <small>{t("settings.undoHotkeyHint")}</small>
+                </div>
+                <HotkeyField
+                  value={settings.undoHotkey}
+                  lang={lang}
+                  onChange={(spec) => void save({ undoHotkey: spec })}
                   notify={notify}
                 />
               </div>

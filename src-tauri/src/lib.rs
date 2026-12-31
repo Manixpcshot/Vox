@@ -127,9 +127,11 @@ fn save_settings(
     let mut next = settings;
     settings::sanitize(&mut next);
     let previous = state.settings().unwrap_or_default();
-    if previous.hotkey.trim() != next.hotkey.trim() {
-        // Fails loudly (and keeps the old shortcut) if the combination is taken.
-        quick::set_hotkey(&app, &next.hotkey)?;
+    if previous.hotkey.trim() != next.hotkey.trim()
+        || previous.undo_hotkey.trim() != next.undo_hotkey.trim()
+    {
+        // Fails loudly (and restores the old pair) if the combination is taken.
+        quick::apply_shortcuts(&app, &next)?;
     }
     if let Ok(mut current) = state.settings.lock() {
         *current = next.clone();
@@ -544,6 +546,122 @@ fn history_open(app: AppHandle, state: State<'_, AppState>, id: String) -> Resul
     app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Re-run one archived clip through the current pack and rewrite its text.
+#[tauri::command]
+async fn history_replay(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<history::Entry, String> {
+    let dir = history::dir(&state.data_dir);
+    let entry = history::list(&dir)
+        .into_iter()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| "err/not_found".to_string())?;
+    let path = entry.audio_path.clone().ok_or_else(|| "err/no_audio".to_string())?;
+    let pcm = history::read_wav(std::path::Path::new(&path))?;
+    if pcm.is_empty() {
+        return Err("err/no_audio".to_string());
+    }
+    let settings = state.settings()?;
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    state
+        .jobs
+        .send(Job {
+            app,
+            pack: settings.pack.clone(),
+            lang: settings.lang.clone(),
+            beam: settings.beam,
+            threads: settings.threads,
+            pcm,
+            reply,
+        })
+        .map_err(|_| "err/worker".to_string())?;
+    let transcript = answer.await.map_err(|_| "err/worker".to_string())??;
+    let text = text::apply(&transcript.text, &settings);
+    if text.trim().is_empty() {
+        return Err("err/empty".to_string());
+    }
+    history::update_text(&dir, &id, &text, &transcript.lang, &settings.pack)
+}
+
+/// Write every transcript to a Markdown file and return its path.
+#[tauri::command]
+fn history_export(state: State<'_, AppState>) -> Result<String, String> {
+    let dir = history::dir(&state.data_dir);
+    history::export(&dir, &history::stamp()).map(|path| path.display().to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MicReport {
+    /// Quietest frames, 0..1 — how much hiss the microphone adds on its own.
+    noise: f32,
+    /// Loudest sample in the test.
+    peak: f32,
+    /// Gain we would set, rounded to 0.1.
+    gain: f32,
+    /// True when the input hit the ceiling: lower the gain or move back.
+    clipping: bool,
+    seconds: f32,
+}
+
+/// Listen for a few seconds and tell the user how their microphone really sounds.
+#[tauri::command]
+async fn calibrate_mic(state: State<'_, AppState>) -> Result<MicReport, String> {
+    if quick::is_active() {
+        return Err("err/quick_active".to_string());
+    }
+    if state.recorder.lock().map(|slot| slot.is_some()).unwrap_or(false) {
+        return Err("err/already_recording".to_string());
+    }
+    let settings = state.settings()?;
+    let device = if settings.mic_device.trim().is_empty() {
+        None
+    } else {
+        Some(settings.mic_device.clone())
+    };
+    let gain = settings.mic_gain;
+    let handle = tauri::async_runtime::spawn_blocking(move || audio::start(device, gain))
+        .await
+        .map_err(|e| format!("err/mic: {e}"))??;
+    tokio::time::sleep(std::time::Duration::from_millis(3_500)).await;
+    let pcm = tauri::async_runtime::spawn_blocking(move || handle.finish())
+        .await
+        .map_err(|e| format!("err/mic: {e}"))??;
+
+    if pcm.is_empty() {
+        return Err("err/mic_empty".to_string());
+    }
+    let peak = pcm.iter().fold(0.0f32, |loudest, sample| loudest.max(sample.abs()));
+    // 20 ms frames: the quiet third of them is the noise floor.
+    let frame = (audio::TARGET_RATE / 50) as usize;
+    let mut frames: Vec<f32> = pcm
+        .chunks(frame.max(1))
+        .filter(|chunk| !chunk.is_empty())
+        .map(|chunk| (chunk.iter().map(|s| s * s).sum::<f32>() / chunk.len() as f32).sqrt())
+        .collect();
+    frames.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let noise = if frames.is_empty() {
+        0.0
+    } else {
+        frames[(frames.len() / 5).min(frames.len() - 1)]
+    };
+    let clipping = peak >= 0.985;
+    let mut suggestion = (0.7 / peak.max(0.02)).clamp(0.5, 3.0);
+    if clipping {
+        suggestion = suggestion.min(0.8);
+    }
+    let suggestion = (suggestion * 10.0).round() / 10.0;
+    Ok(MicReport {
+        noise,
+        peak,
+        gain: suggestion,
+        clipping,
+        seconds: pcm.len() as f32 / audio::TARGET_RATE as f32,
+    })
+}
+
 #[tauri::command]
 fn copy_text(text: String) -> Result<(), String> {
     if paste::write_text(&text) {
@@ -626,8 +744,13 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     let pressed = event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed;
+                    // The undo shortcut never starts a take: it only presses backspace.
+                    if pressed && quick::is_undo_shortcut(app, shortcut) {
+                        quick::undo_typed(app);
+                        return;
+                    }
                     quick::on_hotkey(app, pressed);
                 })
                 .build(),
@@ -660,7 +783,8 @@ pub fn run() {
             let (jobs, queue) = mpsc::channel::<Job>();
             worker::spawn(models_dir, queue);
 
-            let hotkey = loaded.hotkey.clone();
+            // apply_shortcuts needs the settings after the state owns them.
+            let startup = loaded.clone();
             app.manage(AppState {
                 data_dir,
                 settings: Mutex::new(loaded),
@@ -671,7 +795,7 @@ pub fn run() {
                 quick_target: Mutex::new(None),
             });
 
-            if let Err(e) = quick::set_hotkey(app.handle(), &hotkey) {
+            if let Err(e) = quick::apply_shortcuts(app.handle(), &startup) {
                 eprintln!("[vox] {e}");
             }
             if let Some(overlay) = app.get_webview_window("overlay") {
@@ -716,6 +840,9 @@ pub fn run() {
             save_text,
             refresh_icons,
             open_path,
+            history_replay,
+            history_export,
+            calibrate_mic,
             translate_state,
             download_translate,
             delete_translate,

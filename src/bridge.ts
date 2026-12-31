@@ -14,6 +14,7 @@ export type Settings = {
   keepAudio: boolean;
   autoUpdate: boolean;
   hotkey: string;
+  undoHotkey: string;
   autoPaste: boolean;
   onboarded: boolean;
   dictation: string;
@@ -30,6 +31,14 @@ export type Settings = {
   liveType: boolean;
   translate: boolean;
   translateModel: string;
+};
+
+export type MicReport = {
+  noise: number;
+  peak: number;
+  gain: number;
+  clipping: boolean;
+  seconds: number;
 };
 
 export type MtModel = { id: string; installed: boolean; bytes: number };
@@ -128,6 +137,9 @@ export const api = {
   historyDelete: (id: string) => invoke<void>("history_delete", { id }),
   historyClear: () => invoke<number>("history_clear"),
   historyOpen: (id: string) => invoke<void>("history_open", { id }),
+  historyReplay: (id: string) => invoke<HistoryEntry>("history_replay", { id }),
+  historyExport: () => invoke<string>("history_export"),
+  calibrateMic: () => invoke<MicReport>("calibrate_mic"),
   copyText: (text: string) => invoke<void>("copy_text", { text }),
   quickState: () => invoke<QuickState>("quick_state"),
   quickDictate: () => invoke<void>("quick_dictate"),

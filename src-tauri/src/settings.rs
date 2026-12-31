@@ -27,6 +27,8 @@ pub struct Settings {
     pub auto_update: bool,
     /// Global shortcut that starts/stops dictation from any app ("" disables it).
     pub hotkey: String,
+    /// Global shortcut that deletes what the last dictation typed ("" disables it).
+    pub undo_hotkey: String,
     /// Type the transcript into the window that had focus when dictation started.
     pub auto_paste: bool,
     /// False only until the welcome flow has been completed once.
@@ -74,6 +76,11 @@ pub fn default_hotkey() -> String {
     "Ctrl+Alt+Space".to_string()
 }
 
+/// Undo shortcut: takes back exactly what the last dictation typed.
+pub fn default_undo_hotkey() -> &'static str {
+    "Ctrl+Alt+KeyZ"
+}
+
 impl Default for Settings {
     fn default() -> Settings {
         let cores = std::thread::available_parallelism()
@@ -92,6 +99,7 @@ impl Default for Settings {
             keep_audio: true,
             auto_update: true,
             hotkey: default_hotkey(),
+            undo_hotkey: default_undo_hotkey().to_string(),
             auto_paste: true,
             onboarded: false,
             dictation: "toggle".to_string(),
@@ -184,6 +192,7 @@ pub fn sanitize(settings: &mut Settings) {
     if settings.hotkey.is_empty() {
         settings.hotkey = default_hotkey();
     }
+    settings.undo_hotkey = settings.undo_hotkey.trim().chars().take(64).collect();
 
     // The language has to belong to the installed pack, or the recognizer fails
     // on the next take with an error the user cannot act on.

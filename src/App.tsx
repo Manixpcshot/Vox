@@ -29,6 +29,7 @@ const DEFAULT_SETTINGS: Settings = {
   keepAudio: true,
   autoUpdate: true,
   hotkey: "Ctrl+Alt+Space",
+  undoHotkey: "Ctrl+Alt+KeyZ",
   autoPaste: true,
   onboarded: true,
   dictation: "toggle",
