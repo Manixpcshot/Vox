@@ -122,12 +122,25 @@ pub fn load(data_dir: &Path) -> Settings {
     if !raw.contains("\"onboarded\"") {
         settings.onboarded = true;
     }
+    sanitize(&mut settings);
+    settings
+}
+
+/// Force every field into a range the rest of the app can trust.
+///
+/// Runs on load *and* on every save: the webview is the only writer, but a stale
+/// file, a rolled-back release or a bad patch must never reach the engines with
+/// an impossible value (a zero pause, a pack that no longer exists, a translation
+/// model that was deleted from the catalogue, …).
+pub fn sanitize(settings: &mut Settings) {
     if settings.beam == 0 {
         settings.beam = 4;
     }
+    settings.beam = settings.beam.clamp(1, 16);
     if settings.threads == 0 {
         settings.threads = Settings::default().threads;
     }
+    settings.threads = settings.threads.clamp(1, 32);
     if !(0.25..=4.0).contains(&settings.mic_gain) {
         settings.mic_gain = 1.0;
     }
@@ -152,10 +165,12 @@ pub fn load(data_dir: &Path) -> Settings {
     if settings.dictation != "hold" {
         settings.dictation = "toggle".to_string();
     }
+
     settings.silence_ms = settings.silence_ms.clamp(300, 4000);
     settings.history_max = settings.history_max.clamp(20, 5000);
     settings.live_pause = settings.live_pause.clamp(250, 2000);
     settings.live_idle = settings.live_idle.clamp(5, 180);
+
     if settings.dictionary.len() > 200 {
         settings.dictionary.truncate(200);
     }
@@ -164,11 +179,26 @@ pub fn load(data_dir: &Path) -> Settings {
         rule.to = rule.to.chars().take(64).collect();
     }
     settings.dictionary.retain(|rule| !rule.from.is_empty());
+
     settings.hotkey = settings.hotkey.trim().chars().take(64).collect();
     if settings.hotkey.is_empty() {
         settings.hotkey = default_hotkey();
     }
-    settings
+
+    // The language has to belong to the installed pack, or the recognizer fails
+    // on the next take with an error the user cannot act on.
+    let pack = crate::catalog::find(&settings.pack)
+        .map(|def| def.id)
+        .unwrap_or(crate::catalog::RECOMMENDED);
+    settings.pack = pack.to_string();
+    let langs = crate::catalog::find(&settings.pack).map(|def| def.langs).unwrap_or(&["en"]);
+    if !langs.contains(&settings.lang.as_str()) {
+        settings.lang = langs.first().copied().unwrap_or("en").to_string();
+    }
+
+    if crate::catalog::mt_find(&settings.translate_model).is_none() {
+        settings.translate_model = crate::catalog::MT_DEFAULT.to_string();
+    }
 }
 
 pub fn save(data_dir: &Path, settings: &Settings) -> Result<(), String> {

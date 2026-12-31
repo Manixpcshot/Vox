@@ -83,21 +83,39 @@ export default function App() {
 
   // Optimistic: the UI reacts instantly, but a rejected value (e.g. a hotkey
   // Windows already reserved) rolls back and explains itself.
+  // Settings are applied instantly and persisted a beat later: a slider drag used
+  // to fire dozens of writes, and out-of-order answers could roll the UI back.
+  const saveSeq = useRef(0);
+  const saveTimer = useRef<number | undefined>(undefined);
   const save = useCallback(
     async (patch: Partial<Settings>) => {
-      const before = settingsRef.current;
-      const next = { ...before, ...patch };
+      const next = { ...settingsRef.current, ...patch };
       settingsRef.current = next;
       setSettings(next);
-      try {
-        const saved = await api.saveSettings(next);
-        settingsRef.current = saved;
-        setSettings(saved);
-      } catch (e) {
-        settingsRef.current = before;
-        setSettings(before);
-        notify(errorText(uiLang, e), true);
-      }
+      const seq = ++saveSeq.current;
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(() => {
+        const payload = settingsRef.current;
+        api
+          .saveSettings(payload)
+          .then((saved) => {
+            // A newer edit won the race: keep what the user has on screen.
+            if (seq !== saveSeq.current) return;
+            settingsRef.current = saved;
+            setSettings(saved);
+          })
+          .catch((e) => {
+            notify(errorText(uiLang, e), true);
+            // The backend kept its own copy; trust it rather than a stale rollback.
+            api
+              .getSettings()
+              .then((current) => {
+                settingsRef.current = current;
+                setSettings(current);
+              })
+              .catch(() => undefined);
+          });
+      }, 220);
     },
     [notify, uiLang],
   );

@@ -23,14 +23,28 @@ fn cache() -> &'static Slot {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
-/// Where a model file is expected to be.
-pub fn path(models_dir: &Path, id: &str) -> PathBuf {
-    let file = catalog::mt_find(id).map(|def| def.file).unwrap_or("missing.bin");
-    download::mt_dir(models_dir).join(file)
+/// Where a catalogue model lives. Unknown ids have no path at all, so nothing can
+/// be deleted or loaded by guessing a file name.
+pub fn path(models_dir: &Path, id: &str) -> Result<PathBuf, String> {
+    let def = catalog::mt_find(id).ok_or_else(|| format!("err/unknown_pack: {id}"))?;
+    Ok(download::mt_dir(models_dir).join(def.file))
 }
 
 pub fn ready(models_dir: &Path, id: &str) -> bool {
-    path(models_dir, id).is_file()
+    path(models_dir, id).map(|path| path.is_file()).unwrap_or(false)
+}
+
+/// The model that will actually be used: the chosen one when it is on disk,
+/// otherwise any installed model. Translation must not dead-end just because the
+/// selected file was deleted while another one is still there.
+pub fn active(models_dir: &Path, selected: &str) -> Option<String> {
+    if ready(models_dir, selected) {
+        return Some(selected.to_string());
+    }
+    catalog::MT
+        .iter()
+        .find(|def| ready(models_dir, def.id))
+        .map(|def| def.id.to_string())
 }
 
 /// Drop a cached context (used after the model file is deleted).
@@ -58,7 +72,7 @@ fn code(lang: &str) -> Option<&'static str> {
 }
 
 fn load(models_dir: &Path, id: &str, threads: usize) -> Result<Arc<WhisperContext>, String> {
-    let path = path(models_dir, id);
+    let path = path(models_dir, id)?;
     let key = path.display().to_string();
     if !path.is_file() {
         return Err("err/model_missing".to_string());
@@ -74,9 +88,16 @@ fn load(models_dir: &Path, id: &str, threads: usize) -> Result<Arc<WhisperContex
     *slot = None;
 
     let _ = threads;
-    let ctx = WhisperContext::new_with_params(&key, WhisperContextParameters::default())
-        .map_err(|e| format!("err/model: {e}"))?;
-    let ctx = Arc::new(ctx);
+    let ctx = match WhisperContext::new_with_params(&key, WhisperContextParameters::default()) {
+        Ok(ctx) => Arc::new(ctx),
+        Err(e) => {
+            // A truncated download would otherwise look "installed" forever and
+            // fail every phrase: drop it so the UI offers a fresh download.
+            eprintln!("[vox] translation model unusable, removing it: {e}");
+            let _ = std::fs::remove_file(&path);
+            return Err(format!("err/model: {e}"));
+        }
+    };
     *slot = Some((key, Arc::clone(&ctx)));
     Ok(ctx)
 }

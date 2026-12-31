@@ -118,17 +118,24 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
+fn save_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> Result<Settings, String> {
+    // Never trust the webview with ranges: clamp before anything reads them.
+    let mut next = settings;
+    settings::sanitize(&mut next);
     let previous = state.settings().unwrap_or_default();
-    if previous.hotkey.trim() != settings.hotkey.trim() {
+    if previous.hotkey.trim() != next.hotkey.trim() {
         // Fails loudly (and keeps the old shortcut) if the combination is taken.
-        quick::set_hotkey(&app, &settings.hotkey)?;
+        quick::set_hotkey(&app, &next.hotkey)?;
     }
     if let Ok(mut current) = state.settings.lock() {
-        *current = settings.clone();
+        *current = next.clone();
     }
-    settings::save(&state.data_dir, &settings)?;
-    Ok(settings)
+    settings::save(&state.data_dir, &next)?;
+    Ok(next)
 }
 
 #[derive(Serialize)]
@@ -300,6 +307,10 @@ async fn start_recording(state: State<'_, AppState>) -> Result<(), String> {
     if already {
         return Err("err/already_recording".to_string());
     }
+    if quick::is_active() {
+        // A live/hotkey session owns the device; finishing it wins.
+        return Err("err/quick_active".to_string());
+    }
     let settings = state.settings()?;
     let device = if settings.mic_device.trim().is_empty() { None } else { Some(settings.mic_device.clone()) };
     let gain = settings.mic_gain;
@@ -325,8 +336,14 @@ async fn stop_recording(app: AppHandle, state: State<'_, AppState>) -> Result<Tr
         .map_err(|e| format!("err/mic: {e}"))??;
 
     let settings = state.settings()?;
-    // Keep a copy for the history entry; the original goes to the recognizer.
-    let keep_audio = settings.keep_audio && !pcm.is_empty();
+    // Translation runs on whisper and needs the audio, which the recognizer eats.
+    let translate_with = if settings.translate {
+        mt::active(&state.models_dir(), &settings.translate_model)
+    } else {
+        None
+    };
+    // Keep a copy for the history entry (and for translation).
+    let keep_audio = (settings.keep_audio || translate_with.is_some()) && !pcm.is_empty();
     let audio_copy = if keep_audio { Some(pcm.clone()) } else { None };
 
     let (reply, answer) = tokio::sync::oneshot::channel();
@@ -344,8 +361,21 @@ async fn stop_recording(app: AppHandle, state: State<'_, AppState>) -> Result<Tr
         .map_err(|_| "err/worker".to_string())?;
 
     let mut transcript = answer.await.map_err(|_| "err/worker".to_string())??;
-    // Spoken punctuation + personal dictionary, same as quick dictation.
-    transcript.text = text::apply(&transcript.text, &settings);
+    match translate_with.as_deref() {
+        Some(model) => {
+            let audio = audio_copy.as_deref().unwrap_or_default();
+            match mt::translate(&state.models_dir(), model, audio, &settings.lang, settings.threads) {
+                Ok(text) if !text.trim().is_empty() => {
+                    transcript.text = text.trim().to_string();
+                    transcript.lang = format!("{}\u{2192}en", settings.lang);
+                }
+                // Translation failed: keep the recognizer's text rather than nothing.
+                _ => transcript.text = text::apply(&transcript.text, &settings),
+            }
+        }
+        // Spoken punctuation + personal dictionary, same as quick dictation.
+        None => transcript.text = text::apply(&transcript.text, &settings),
+    }
 
     // History off: fall back to the plain recordings folder so `keepAudio` still works.
     if !settings.history {
@@ -403,7 +433,9 @@ fn translate_state(state: State<'_, AppState>) -> TranslateReport {
     let models = catalog::MT
         .iter()
         .map(|def| {
-            let bytes = std::fs::metadata(mt::path(&dir, def.id))
+            let bytes = mt::path(&dir, def.id)
+                .ok()
+                .and_then(|path| std::fs::metadata(path).ok())
                 .map(|meta| meta.len())
                 .unwrap_or(0);
             MtModel { id: def.id.to_string(), installed: bytes > 0, bytes }
@@ -426,11 +458,14 @@ async fn download_translate(
 
 #[tauri::command]
 fn delete_translate(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let path = mt::path(&state.models_dir(), &id);
+    // Only catalogue models have a path, so a stray id can never delete a file.
+    let path = mt::path(&state.models_dir(), &id)?;
+    // whisper keeps the weights mapped: drop the context first, or Windows
+    // refuses to delete the file while it is still open.
+    mt::forget();
     if path.exists() {
         std::fs::remove_file(&path).map_err(|e| format!("err/disk: {e}"))?;
     }
-    mt::forget();
     Ok(())
 }
 

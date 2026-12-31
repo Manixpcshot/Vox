@@ -266,6 +266,7 @@ const en = {
   "error.generic": "Something went wrong",
   "error.noModel": "Download a language pack in Models first.",
   "error.noVad": "Voice detection model is missing. Open Models to download it.",
+  "error.quickActive": "A dictation session is running — stop it first.",
   "error.noMic": "No microphone was found.",
   "error.micPermission": "Windows blocked microphone access for Vox. Enable it in Settings → Privacy → Microphone.",
 };
@@ -536,6 +537,7 @@ const fa: Record<keyof typeof en, string> = {
   "error.generic": "خطایی رخ داد",
   "error.noModel": "ابتدا از بخش مدل‌ها یک بستهٔ زبانی دانلود کنید.",
   "error.noVad": "مدل تشخیص گفتار موجود نیست. از بخش مدل‌ها دانلود کنید.",
+  "error.quickActive": "یک جلسهٔ دیکته در حال اجراست — اول آن را تمام کن.",
   "error.noMic": "هیچ میکروفونی پیدا نشد.",
   "error.micPermission": "ویندوز دسترسی میکروفون را بسته است. در تنظیمات ← حریم خصوصی ← میکروفون فعال کنید.",
 };

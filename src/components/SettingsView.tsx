@@ -360,7 +360,7 @@ export default function SettingsView({
                   </div>
                   <button
                     className={`switch ${settings.translate ? "on" : ""}`}
-                    onClick={() => save({ translate: !settings.translate, live: true })}
+                    onClick={() => save({ translate: !settings.translate })}
                     aria-label={t("settings.translate")}
                   />
                 </div>

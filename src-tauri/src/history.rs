@@ -5,6 +5,7 @@
 //! reconciles each record with the audio that actually exists on disk.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -117,17 +118,45 @@ pub fn delete(dir: &Path, id: &str) -> Result<(), String> {
 
 pub fn clear(dir: &Path) -> Result<usize, String> {
     let entries = list(dir);
-    let mut removed = 0;
-    for entry in entries {
-        if delete(dir, &entry.id).is_ok() {
-            removed += 1;
+    let removed = entries.len();
+    for entry in &entries {
+        let _ = delete(dir, &entry.id);
+    }
+    // Records whose JSON could not be parsed are invisible to `list`, and a WAV
+    // whose JSON write failed is an orphan: "clear" has to mean an empty folder.
+    if let Ok(read) = std::fs::read_dir(dir) {
+        for file in read.flatten() {
+            let path = file.path();
+            let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+            if matches!(ext, "json" | "wav" | "partial" | "download") {
+                let _ = std::fs::remove_file(&path);
+            }
         }
     }
     Ok(removed)
 }
 
+/// Remove audio files no record points at (e.g. a crash between the two writes).
+fn sweep(dir: &Path) {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for file in read.flatten() {
+        let path = file.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("wav") {
+            continue;
+        }
+        if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
+            if !dir.join(format!("{stem}.json")).exists() {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+}
+
 /// Keep the newest `keep` records, delete the rest.
 pub fn prune(dir: &Path, keep: usize) {
+    sweep(dir);
     let mut entries = list(dir);
     if entries.len() <= keep {
         return;
@@ -144,6 +173,19 @@ pub fn now_millis() -> u64 {
         .unwrap_or(0)
 }
 
+/// Strictly increasing, so two takes finishing in the same millisecond can never
+/// overwrite each other's record.
 pub fn new_id() -> String {
-    format!("{:013}", now_millis())
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    loop {
+        let now = now_millis();
+        let previous = LAST.load(Ordering::SeqCst);
+        let next = if now > previous { now } else { previous + 1 };
+        if LAST
+            .compare_exchange(previous, next, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+        {
+            return format!("{next:013}");
+        }
+    }
 }

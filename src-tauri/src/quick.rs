@@ -48,6 +48,12 @@ static HELD: AtomicBool = AtomicBool::new(false);
 /// Set while a clip is being transcribed and pasted, so a second press can't
 /// start an overlapping cycle.
 static BUSY: AtomicBool = AtomicBool::new(false);
+/// True while the running session is a live one.
+///
+/// `finish()` must decide from the session itself, not from the current settings:
+/// toggling live off mid-session used to make the stop path transcribe the whole
+/// session a second time and paste it twice.
+static LIVE_SESSION: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -145,8 +151,11 @@ pub fn on_hotkey(app: &AppHandle, pressed: bool) {
     let hold = app
         .try_state::<AppState>()
         .and_then(|state| state.settings().ok())
-        // Live mode is press-once by definition, so it overrides hold-to-talk.
-        .map(|settings| settings.dictation == "hold" && !settings.live)
+        // Live mode is press-once by definition, so it overrides hold-to-talk —
+        // including a session that was started as live and has just been switched off.
+        .map(|settings| {
+            settings.dictation == "hold" && !settings.live && !LIVE_SESSION.load(Ordering::SeqCst)
+        })
         .unwrap_or(false);
 
     if !hold {
@@ -223,6 +232,7 @@ fn begin(app: AppHandle) {
         *target = Some(paste::foreground());
     }
     ACTIVE.store(true, Ordering::SeqCst);
+    LIVE_SESSION.store(settings.live, Ordering::SeqCst);
     set_state(&app, "recording", "", None);
     show_overlay(&app, true);
     if settings.cues {
@@ -290,6 +300,8 @@ fn watch(app: &AppHandle) {
 fn live(app: &AppHandle) {
     let app = app.clone();
     let Some(state) = app.try_state::<AppState>() else {
+        ACTIVE.store(false, Ordering::SeqCst);
+        LIVE_SESSION.store(false, Ordering::SeqCst);
         return;
     };
     let settings: Settings = state.settings().unwrap_or_default();
@@ -349,20 +361,35 @@ fn live(app: &AppHandle) {
         }
     }
 
-    // Close the session: flush the last phrase, stop the stream, then persist it.
+    // Close the session. Nothing more is recorded from here on, but the device
+    // captured audio between the last drain and the stop — take it first, or the
+    // last word of a sentence is always cut.
+    ACTIVE.store(false, Ordering::SeqCst);
+    LIVE_SESSION.store(false, Ordering::SeqCst);
     BUSY.store(true, Ordering::SeqCst);
-    if !phrase.is_empty() {
-        say_phrase(&app, &settings, &phrase, &mut said);
-    }
+
     let Some(state) = app.try_state::<AppState>() else {
         BUSY.store(false, Ordering::SeqCst);
         return;
     };
+    // (state is gone below only when the window is tearing down; flags are already cleared)
+    let tail = state
+        .recorder
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|handle| handle.drain()))
+        .unwrap_or_default();
+    session.extend_from_slice(&tail);
+    phrase.extend_from_slice(&tail);
+    // Hand the device back before transcribing: it can take seconds, and other
+    // apps should not be locked out of the microphone while we think.
     let handle = state.recorder.lock().ok().and_then(|mut slot| slot.take());
     if let Some(handle) = handle {
         handle.discard();
     }
-    ACTIVE.store(false, Ordering::SeqCst);
+    if !phrase.is_empty() {
+        say_phrase(&app, &settings, &phrase, &mut said);
+    }
 
     let text = said.trim().to_string();
     if settings.history && !text.is_empty() {
@@ -370,7 +397,11 @@ fn live(app: &AppHandle) {
             id: history::new_id(),
             created_at: history::now_millis(),
             text: text.clone(),
-            lang: settings.lang.clone(),
+            lang: if settings.translate {
+                format!("{}\u{2192}en", settings.lang)
+            } else {
+                settings.lang.clone()
+            },
             pack: settings.pack.clone(),
             duration: session.len() as f32 / audio::TARGET_RATE as f32,
             ms: 0,
@@ -390,13 +421,24 @@ fn live(app: &AppHandle) {
     if text.is_empty() {
         set_state(&app, "empty", "", None);
     } else if settings.auto_paste && settings.live_type {
+        // Every phrase was already typed as it landed.
         set_state(&app, "pasted", &text, None);
-    } else {
-        if settings.auto_paste {
-            let _ = paste::paste(&text);
-        } else {
-            paste::write_text(&text);
+    } else if settings.auto_paste {
+        // Collected mode: the whole session goes in at once, so say "pasted".
+        let target = state.quick_target.lock().ok().and_then(|t| *t).unwrap_or(0);
+        if target != 0 {
+            paste::focus(target);
+            std::thread::sleep(Duration::from_millis(40));
         }
+        match paste::paste(&text) {
+            Ok(()) => set_state(&app, "pasted", &text, None),
+            Err(e) => {
+                paste::write_text(&text);
+                set_state(&app, "copied", &text, Some(e));
+            }
+        }
+    } else {
+        paste::write_text(&text);
         set_state(&app, "copied", &text, None);
     }
     BUSY.store(false, Ordering::SeqCst);
@@ -435,19 +477,17 @@ fn transcribe_phrase(
 
     // Translation is a different engine, so it replaces recognition entirely:
     // whisper listens in the spoken language and writes English.
-    if settings.translate && mt::ready(&state.models_dir(), &settings.translate_model) {
-        set_state(app, "thinking", said, None);
-        if let Ok(text) = mt::translate(
-            &state.models_dir(),
-            &settings.translate_model,
-            trimmed,
-            &settings.lang,
-            settings.threads,
-        ) {
-            let text = text.trim().to_string();
-            return if text.is_empty() { None } else { Some(text) };
+    if settings.translate {
+        if let Some(model) = mt::active(&state.models_dir(), &settings.translate_model) {
+            set_state(app, "thinking", said, None);
+            if let Ok(text) =
+                mt::translate(&state.models_dir(), &model, trimmed, &settings.lang, settings.threads)
+            {
+                let text = text.trim().to_string();
+                return if text.is_empty() { None } else { Some(text) };
+            }
+            eprintln!("[vox] translation failed, falling back to recognition");
         }
-        eprintln!("[vox] translation failed, falling back to recognition");
     }
 
     set_state(app, "thinking", said, None);
@@ -504,13 +544,7 @@ fn finish(app: AppHandle) {
     // If the key release was ever swallowed, don't leave the latch stuck.
     HELD.store(false, Ordering::SeqCst);
 
-    let live = app
-        .try_state::<AppState>()
-        .and_then(|state| state.settings().ok())
-        .map(|settings| settings.live)
-        .unwrap_or(false);
-
-    if live {
+    if LIVE_SESSION.load(Ordering::SeqCst) {
         // Nothing to transcribe here: the live loop owns the audio. Clearing
         // ACTIVE tells it to flush the last phrase, write the history entry and
         // close the session — it re-arms BUSY while it does.
@@ -538,6 +572,7 @@ fn finish_inner(app: AppHandle) {
         return;
     };
     ACTIVE.store(false, Ordering::SeqCst);
+    LIVE_SESSION.store(false, Ordering::SeqCst);
     let elapsed = handle.elapsed();
     set_state(&app, "thinking", "", None);
     if state.settings().map(|settings| settings.cues).unwrap_or(false) {
@@ -567,7 +602,12 @@ fn finish_inner(app: AppHandle) {
         }
     };
     // Translation needs the audio after the recognizer would have eaten it.
-    let translating = settings.translate && mt::ready(&state.models_dir(), &settings.translate_model);
+    let translate_model = if settings.translate {
+        mt::active(&state.models_dir(), &settings.translate_model)
+    } else {
+        None
+    };
+    let translating = translate_model.is_some();
     // Keep a copy for the history entry (and for translation).
     let audio_copy = if (settings.keep_audio || translating) && !pcm.is_empty() {
         Some(pcm.clone())
@@ -575,10 +615,10 @@ fn finish_inner(app: AppHandle) {
         None
     };
 
-    if translating {
+    if let Some(model) = translate_model.as_deref() {
         match mt::translate(
             &state.models_dir(),
-            &settings.translate_model,
+            model,
             &pcm,
             &settings.lang,
             settings.threads,

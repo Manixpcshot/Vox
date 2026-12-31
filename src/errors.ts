@@ -8,7 +8,9 @@ export function errorText(lang: UiLang, err: unknown): string {
       ? "error.noVad"
       : raw.includes("err/no_device") || raw.includes("err/mic")
         ? "error.noMic"
-        : null;
+        : raw.includes("err/quick_active")
+          ? "error.quickActive"
+          : null;
   if (key) return translate(lang, key);
   const clean = raw.replace(/^err\//, "");
   return `${translate(lang, "error.generic")} — ${clean}`;
